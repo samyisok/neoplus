@@ -1,7 +1,7 @@
 {
   "name": "neo",
   "productName": "NEO",
-  "version": "2.0.0",
+  "version": "2.0.0+fork.28",
   "description": "A word processor for authors. Distraction-free by default.",
   "homepage": "https://github.com/hughhowey/neo",
   "main": "main.js",
@@ -34,11 +34,23 @@
     "release": "node scripts/release.js",
     "bundle": "node scripts/bundle.js",
     "try": "node scripts/try.js",
-    "package": "npm run package:mac",
-    "package:mac": "electron-builder --mac",
-    "package:win": "electron-builder --win",
-    "package:linux": "electron-builder --linux",
-    "package:all": "electron-builder --mac --win --linux"
+    "package": "node scripts/package.js --mac",
+    "package:mac": "node scripts/package.js --mac",
+    "package:win": "node scripts/package.js --win",
+    "package:linux": "node scripts/package.js --linux",
+    "package:all": "node scripts/package.js --mac --win --linux",
+    "check:version": "node neo-ext/check-version.js",
+    "test:dictionary": "electron scripts/dictionary.e2e.js",
+    "test:ai-dictionary": "electron scripts/ai-dictionary.e2e.js",
+    "test:sidepane": "electron scripts/side-resize.e2e.js",
+    "test:records": "electron scripts/records.e2e.js",
+    "test:tags": "electron scripts/record-tags.e2e.js",
+    "test:inventory": "electron scripts/inventory.e2e.js",
+    "test:rephrase": "electron scripts/rephrase.e2e.js",
+    "test:grammar": "electron scripts/grammar.e2e.js",
+    "test:grammar-model": "node scripts/grammar-model.e2e.js",
+    "test:history": "electron scripts/history.e2e.js",
+    "test:interface-size": "electron scripts/interface-size.e2e.js"
   },
   "build": {
     "appId": "com.hughhowey.neo",
@@ -70,7 +82,8 @@
       "gatekeeperAssess": false,
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
-      "notarize": true
+      "notarize": true,
+      "artifactName": "${productName}-${env.NEO_FORK_VERSION}-${arch}.${ext}"
     },
     "win": {
       "target": [
@@ -106,15 +119,16 @@
           "Keywords": "writing;writer;novel;book;author;manuscript;wordprocessor;"
         }
       },
-      "maintainer": "Hugh Howey <hughhowey@gmail.com>"
+      "maintainer": "Hugh Howey <hughhowey@gmail.com>",
+      "artifactName": "${productName}-${env.NEO_FORK_VERSION}-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": true,
       "deleteAppDataOnUninstall": false,
-      "artifactName": "${productName}-Setup-${version}.${ext}"
+      "artifactName": "${productName}-Setup-${env.NEO_FORK_VERSION}.${ext}"
     },
     "portable": {
-      "artifactName": "${productName}-${version}-portable.${ext}"
+      "artifactName": "${productName}-${env.NEO_FORK_VERSION}-portable.${ext}"
     },
     "asarUnpack": [
       "node_modules/dictionary-ro/**",
@@ -142,10 +156,19 @@
         "to": "licenses/hunspell"
       },
       {
-        "from": "neo-ext/thesaurus/en",
-        "to": "licenses/wordnet",
+        "from": "neo-ext/dictionary/en",
+        "to": "licenses/oewn-dictionary",
         "filter": [
-          "WordNet_license.txt"
+          "LICENSE.md",
+          "WNDB_License.txt"
+        ]
+      },
+      {
+        "from": "neo-ext/thesaurus/en",
+        "to": "licenses/oewn-thesaurus",
+        "filter": [
+          "LICENSE.md",
+          "WNDB_License.txt"
         ]
       }
     ],
