@@ -2428,7 +2428,7 @@ function dailyBackup() {
   let target;
   try {
     ensureLibrary();
-    const backupsDir = path.join(LIBRARY_DIR, 'Backups');
+    const backupsDir = require('./neo-ext/main.js').backupDir(LIBRARY_DIR); /* NEO-EXT seam */
     if (!fs.existsSync(backupsDir)) fs.mkdirSync(backupsDir, { recursive: true });
     target = path.join(backupsDir, `neo-backup-${new Date().toISOString().slice(0, 10)}.zip`);
     if (fs.existsSync(target)) return Promise.resolve();
@@ -2586,6 +2586,7 @@ function createWindow() {
     items.push({ role: 'copy', label: t('Copy'), enabled: !!can.canCopy });
     if (params.isEditable) items.push({ role: 'paste', label: t('Paste'), enabled: !!can.canPaste });
     items.push({ type: 'separator' }, { role: 'selectAll', label: t('Select All') });
+    try { require('./neo-ext/main.js').contextMenu(items, params, win); } catch (err) { logError('neo-ext', err); } /* NEO-EXT seam */
     Menu.buildFromTemplate(items).popup({ window: win });
   });
 
@@ -3268,6 +3269,7 @@ function buildMenu() {
       ]
     }
   ];
+  try { require('./neo-ext/main.js').appMenu(template, { more: true, bookOpen: bookOpenState }); } catch (err) { logError('neo-ext', err); } /* NEO-EXT seam */
   const menu = Menu.buildFromTemplate(featureTemplate(template, featuresState));
   editMenuState.edit = null; // the old menu bar is going: forget its Edit menu first
   Menu.setApplicationMenu(menu);
@@ -3659,6 +3661,7 @@ app.whenReady().then(() => {
     try { initLanguage(); } catch (err) { logError('language', err); }
     try { checkLibraryWritable(); } catch (err) { logError('library check', err); }
     try { ensureLibrary(); } catch (err) { logError('library', err); }
+    try { require('./neo-ext/main.js').init({ ipcMain, dialog, shell: require('electron').shell, app, BrowserWindow, readSettings, writeSettings, readSecret, logError, bookDir, libName, isCloudOnly, cloudOnlyAmong, requestDownload, whenLocal, writeFileDurable, libraryDir: () => LIBRARY_DIR }); } catch (err) { logError('neo-ext init', err); } /* NEO-EXT seam */
     createWindow();
     try { announceLibraryFallback(); } catch (err) { logError('library notice', err); }
     // NEO Pocket's folder may be here already, or arrive while NEO is open
