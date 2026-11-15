@@ -2162,14 +2162,7 @@ function bookPlainText() {
 // Paint the open book, or a book on the shelf (text is read from disk then).
 async function requestPaint(meta, text) {
   const provider = coverProvider();
-  if (!(await window.neo.hasSecret(provider))) {
-    if (!library.coverArtNudged) {
-      library.coverArtNudged = true;
-      await writeLibrary(library);
-      toast(t('This story just passed {n} words — add an API key under File → Cover Art… and NEO will paint it a cover.', { n: PAINT_AT }), 8000);
-    }
-    return;
-  }
+  if (!(await window.neo.hasSecret(provider))) return;
   meta.coverArt = { status: 'pending', at: new Date().toISOString(), words: meta.wordCount || 0 };
   if (book && book.id === meta.id) scheduleMetaSave();
   else await writeBookMeta(meta.id, meta);
