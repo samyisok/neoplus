@@ -1,4 +1,4 @@
-// NEO fork — Dictionary… and Thesaurus… share one menu seam (adr-003)
+// NEO fork — the lexical entries share one menu seam (adr-003, adr-020)
 //
 // The registry decides the order and asks each feature whether it can answer.
 // The seam must add the items before the menu is built, each one only when its
@@ -64,12 +64,13 @@ function seed(listeners, word, id = 7) {
   listeners.get('neo-ext:context-word')(event, word);
 }
 
-test('seam: the real pair appears in order with one separator', () => {
+test('seam: the real lexical trio appears in order with one separator', () => {
   const { listeners, win } = fakeMain();
   seed(listeners, 'batch');
   const items = [{ role: 'copy' }];
   plugin.contextMenu(items, {}, win);
-  assert.deepEqual(items.map((i) => i.label || i.role || i.type), ['Dictionary…', 'Thesaurus…', 'separator', 'copy']);
+  assert.deepEqual(items.map((i) => i.label || i.role || i.type),
+    ['Dictionary…', 'AI Dictionary…', 'Thesaurus…', 'separator', 'copy']);
 });
 
 test('seam: Dictionary…, Thesaurus…, then one separator', () => {

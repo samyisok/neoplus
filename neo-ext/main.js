@@ -250,6 +250,18 @@ function init(injected) {
     }, ipcMain);
   } catch (err) { log('grammar init: ' + (err && err.message)); }
 
+  let aiDictionaryReady = false;
+  try {
+    require('./ai-dictionary-main.js').init({
+      readSettings: deps.readSettings,
+      writeSettings: deps.writeSettings,
+      readSecret: deps.readSecret,
+      logError: deps.logError,
+      settingsBroken
+    }, ipcMain);
+    aiDictionaryReady = true;
+  } catch (err) { log('ai dictionary init: ' + (err && err.message)); }
+
   // each lexical feature owns its data, cache, and menu item; this file only
   // hands it the process objects and its place in the menu
   menuRegistry.clear();
@@ -258,6 +270,12 @@ function init(injected) {
     dictionary.init({ ipcMain, logError: deps.logError });
     menuRegistry.register({ id: 'dictionary', order: 10, menuItem: dictionary.menuItem });
   } catch (err) { log('dictionary init: ' + (err && err.message)); }
+  if (aiDictionaryReady) {
+    try {
+      const aiDictionary = require('./ai-dictionary-main.js');
+      menuRegistry.register({ id: 'ai-dictionary', order: 15, menuItem: aiDictionary.menuItem });
+    } catch (err) { log('ai dictionary menu: ' + (err && err.message)); }
+  }
   try {
     const thesaurus = require('./thesaurus-main.js');
     thesaurus.init({ ipcMain, logError: deps.logError });
