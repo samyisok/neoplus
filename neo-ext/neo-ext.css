@@ -222,6 +222,139 @@
   opacity: 0.75;
 }
 
+/* AI dictionary window */
+.neo-ext-aidict-backdrop { z-index: 9500; }
+
+.neo-ext-aidict {
+  position: relative;
+  width: min(560px, calc(100vw / var(--ui-zoom, 1) - 48px));
+  max-height: min(calc(78vh / var(--ui-zoom, 1)), 720px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 18px 16px;
+}
+
+.neo-ext-aidict-title { margin: 0; font-size: calc(15px * var(--ui-text, 1)); font-weight: 600; padding-right: 28px; }
+
+.neo-ext-aidict-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: calc(18px * var(--ui-text, 1));
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.neo-ext-aidict-close:hover, .neo-ext-aidict-close:focus-visible { opacity: 1; background: var(--rule, rgba(255, 255, 255, 0.1)); }
+
+.neo-ext-aidict-body {
+  overflow: auto;
+  min-height: 80px;
+  padding-right: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.neo-ext-aidict-hint {
+  margin: 0;
+  font-size: calc(11px * var(--ui-text, 1));
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+
+.neo-ext-aidict-list { display: flex; flex-direction: column; gap: 5px; }
+
+.neo-ext-aidict-candidate {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--rule, rgba(255, 255, 255, 0.16));
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.neo-ext-aidict-candidate:hover, .neo-ext-aidict-candidate:focus-visible {
+  border-color: var(--gold, #c9a227);
+  outline: none;
+}
+.neo-ext-aidict-candidate-word { font-size: calc(15px * var(--ui-text, 1)); font-weight: 600; }
+.neo-ext-aidict-candidate-def { font-size: calc(12px * var(--ui-text, 1)); line-height: 1.4; opacity: 0.7; }
+
+.neo-ext-aidict-back {
+  align-self: flex-start;
+  font: inherit;
+  font-size: calc(12px * var(--ui-text, 1));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent, #c9a86a);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.neo-ext-aidict-entry-word {
+  margin: 2px 0 0;
+  font-size: calc(20px * var(--ui-text, 1));
+  font-weight: 600;
+}
+.neo-ext-aidict-entry-word:focus, .neo-ext-aidict-entry-word:focus-visible { outline: none; }
+
+.neo-ext-aidict-group { margin-bottom: 12px; }
+.neo-ext-aidict-group:last-child { margin-bottom: 0; }
+.neo-ext-aidict-group-title {
+  margin: 4px 0 6px;
+  font-size: calc(11px * var(--ui-text, 1));
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+
+.neo-ext-aidict-def { margin: 0 0 4px; font-size: calc(13px * var(--ui-text, 1)); line-height: 1.5; }
+.neo-ext-aidict-syns { margin: 0 0 4px; font-size: calc(12px * var(--ui-text, 1)); opacity: 0.75; }
+.neo-ext-aidict-ex {
+  margin: 0 0 6px;
+  padding-left: 16px;
+  font-size: calc(12px * var(--ui-text, 1));
+  font-style: italic;
+  opacity: 0.75;
+}
+
+.neo-ext-aidict-loading, .neo-ext-aidict-failure {
+  margin: 6px 0;
+  color: var(--muted);
+  font-size: calc(12px * var(--ui-text, 1));
+}
+.neo-ext-aidict-loading:focus, .neo-ext-aidict-loading:focus-visible,
+.neo-ext-aidict-failure:focus, .neo-ext-aidict-failure:focus-visible { outline: none; }
+
+.neo-ext-aidict-retry {
+  align-self: flex-start;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent, #c9a86a);
+  font: inherit;
+  font-size: calc(12px * var(--ui-text, 1));
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* ── adr-004: the right-hand pane's width ─────────────────────────────
    The pane belongs to core NEO, which fixes it at 250px. The fork publishes
    one variable and overrides the six page offsets that assume that number. */

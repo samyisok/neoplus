@@ -1,7 +1,7 @@
 {
   "name": "neo",
   "productName": "NEO",
-  "version": "1.6.3+fork.19",
+  "version": "1.6.3+fork.20",
   "description": "A word processor for authors. Distraction-free by default.",
   "homepage": "https://github.com/hughhowey/neo",
   "main": "main.js",
@@ -34,6 +34,7 @@
     "package:all": "electron-builder --mac --win --linux",
     "check:version": "node neo-ext/check-version.js",
     "test:dictionary": "electron scripts/dictionary.e2e.js",
+    "test:ai-dictionary": "electron scripts/ai-dictionary.e2e.js",
     "test:sidepane": "electron scripts/side-resize.e2e.js",
     "test:records": "electron scripts/records.e2e.js",
     "test:tags": "electron scripts/record-tags.e2e.js",

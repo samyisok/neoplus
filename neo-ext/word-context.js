@@ -212,6 +212,7 @@
     try {
       pending = null;
       clearPhrase();
+      try { if (window.NeoAiDictionary && window.NeoAiDictionary.clear) window.NeoAiDictionary.clear(); } catch { /* the page moved on */ }
       const api = bridge();
       if (!api || typeof api.setContextWord !== 'function') return;
       const full = selectionFull(event);
@@ -237,8 +238,26 @@
         clearWord();
         return;
       }
+      // A ghost paragraph is a placeholder, not prose; lexical tools must not
+      // offer to describe words the writer has not written yet.
+      try {
+        const node = found.range && found.range.startContainer;
+        const element = node && node.nodeType === 3 ? node.parentElement : node;
+        const block = element && element.closest ? element.closest('p, li, h1, h2, h3, h4, h5, h6') : null;
+        if (block && block.classList && block.classList.contains('ghost')) {
+          clearWord();
+          return;
+        }
+      } catch { /* the page moved on */ }
       pending = found;
       storeWord(found.word);
+      // AI Dictionary reads the paragraph and the neighbours; capture them now,
+      // while the selection still exists, and never keep its range.
+      try {
+        if (window.NeoAiDictionary && typeof window.NeoAiDictionary.capture === 'function') {
+          window.NeoAiDictionary.capture(found.word, found.range);
+        }
+      } catch { /* a lexical feature must not break the menu */ }
     } catch { /* a right-click must never throw */ }
   }
 
@@ -283,6 +302,7 @@
   function features() {
     return [
       { action: 'dictionary', feature: window.NeoDictionary },
+      { action: 'ai-dictionary', feature: window.NeoAiDictionary },
       { action: 'thesaurus', feature: window.NeoThesaurus }
     ].filter((entry) => entry.feature && typeof entry.feature.lookUpItem === 'function');
   }

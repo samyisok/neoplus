@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Add AI Dictionary… beside Dictionary… and Thesaurus… in the editor's one-word menu and the Look Up popup: the local model suggests the closest spellings for a misspelled or uncommon word, the window shows candidates with their senses, synonyms, and examples, and Settings gains an AI Dictionary tab that follows AI Grammar; the offline Dictionary… is unchanged and the lookup never edits the book. (`2026-11-15-adr-020-ai-dictionary`)
 - Give Grammar its own AI settings in Settings → AI Grammar — endpoint, model, API key, and an editable prompt with Restore default prompt — falling back to the Rewrite settings whenever a field is left empty; the Rewrite tab becomes AI Rephrasing and gains Restore default prompt and Restore default profiles. (`2026-11-01-adr-018-grammar-settings`)
 - Add Grammar… for a selected passage: the local model lists grammar fixes and style advice, a board shows the corrected text, the original, and joined cards, and Replace applies only the fixes as one undoable edit recorded in History. (`2026-11-01-adr-017-grammar-analysis`)
 - Add Interface text to Settings: enlarge the text in the right pane's Records, Inventory, and History views, in dialogs, and in messages without enlarging their boxes, on its own scale beside Interface Size. (`2026-10-31-adr-016-ui-text-size`)
