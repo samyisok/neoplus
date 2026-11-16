@@ -10,9 +10,12 @@
   const model = window.NeoRecordsStore;
   const search = window.NeoRecordsSearch;
   const tagRules = window.NeoRecordTags;
+  const profileRules = window.NeoRecordProfiles;
+  const profileChoice = window.NeoRecordProfileChoice;
   const listFactory = window.NeoRecordsList;
+  const profilesFactory = window.NeoProfileBar;
   const api = window.NeoExtApi;
-  if (!model || !search || !listFactory || !api) return;
+  if (!model || !search || !listFactory || !profileRules || !profileChoice || !profilesFactory || !api) return;
 
   const bridge = window.NeoForkNative || {};
   const pane = document.getElementById('side-pane');
@@ -21,11 +24,13 @@
 
   const x = (s, vars) => (window.NeoExt && typeof window.NeoExt.x === 'function' ? window.NeoExt.x(s, vars) : s);
   const SAVE_MS = 600;
+  const CHOICE_KEY = 'neo-record-profiles';
 
   const state = {
     store: model.empty(),
     view: 'notes',
     query: '',
+    profile: null,
     openRows: new Set(),
     collapsed: new Set(),
     draft: null,
@@ -34,9 +39,13 @@
     pendingFolder: null,
     renaming: null,
     tagConfirm: null,
-    tagDraft: null
+    tagDraft: null,
+    pendingProfile: null,
+    profileConfirm: null
   };
   let loaded = false;
+  let profileAdopted = false;
+  let recoveredRead = false;
   let readOnly = false;
   let statusText = '';
   let statusKind = '';
@@ -93,6 +102,10 @@
   viewEl.id = 'neo-records-view';
   viewEl.hidden = true;
   const toolbar = el('div', 'neo-records-toolbar');
+  const profileBar = el('div', 'neo-records-profile-bar');
+  profileBar.id = 'neo-records-profiles';
+  profileBar.setAttribute('role', 'group');
+  profileBar.setAttribute('aria-label', x('Profiles'));
   const searchInput = el('input', 'neo-records-search');
   searchInput.id = 'neo-records-search';
   searchInput.type = 'search';
@@ -105,7 +118,7 @@
   const folderButton = el('button', 'neo-records-add', '+ ' + x('Folder'));
   folderButton.id = 'neo-records-add-folder';
   folderButton.type = 'button';
-  toolbar.append(searchInput, addButton, folderButton);
+  toolbar.append(profileBar, searchInput, addButton, folderButton);
   const statusEl = el('div', 'neo-records-status');
   statusEl.id = 'neo-records-status';
   statusEl.hidden = true;
@@ -120,6 +133,7 @@
   pane.appendChild(viewEl);
 
   const list = listFactory.create(x);
+  const profilesBar = profilesFactory.create(x);
 
   const highlight = window.NeoRecordTagHighlight
     ? window.NeoRecordTagHighlight.create({
@@ -143,6 +157,59 @@
   function allowedTab() {
     const tab = api.currentTabName();
     return tab === 'manuscript' || tab === 'notes';
+  }
+
+  // The choice belongs to this device and this book, never to the library.
+  function readChoices() {
+    try { return profileChoice.parse(localStorage.getItem(CHOICE_KEY)); } catch { return {}; }
+  }
+
+  function rememberProfile(profileId) {
+    const map = profileChoice.remember(readChoices(), api.bookId(), profileId || null);
+    try { localStorage.setItem(CHOICE_KEY, JSON.stringify(map)); } catch { /* storage can be off */ }
+  }
+
+  function activeProfileIdSet() {
+    return new Set(model.activeProfiles(state.store).map((profile) => profile.id));
+  }
+
+  function shownProfile() {
+    return state.profile && model.findProfile(state.store, state.profile) ? state.profile : null;
+  }
+
+  function focusProfileInput() {
+    setTimeout(() => {
+      const input = profileBar.querySelector('.neo-profile-input');
+      if (input) { input.focus({ preventScroll: true }); input.select(); }
+    }, 0);
+  }
+
+  function focusProfile(profileId) {
+    setTimeout(() => {
+      const selector = profileId
+        ? `.neo-profile-select[data-profile="${CSS.escape(String(profileId))}"]`
+        : '.neo-profile-select';
+      const chip = profileBar.querySelector(selector);
+      if (chip) chip.focus({ preventScroll: true });
+    }, 0);
+  }
+
+  // Adopt the book's remembered profile once its store is readable, and drop
+  // one deleted here or on another device without leaving an empty list.
+  function resolveProfile() {
+    if (!loaded) return;
+    if (!profileAdopted) {
+      state.profile = profileChoice.choiceFor(readChoices(), api.bookId(), activeProfileIdSet());
+      profileAdopted = true;
+    }
+    if (state.profile && !model.findProfile(state.store, state.profile)) {
+      state.profile = null;
+      // A store recovered from .bak may be older than the choice, not evidence
+      // that the writer deleted the profile. Keep the choice for the next good
+      // read instead of erasing it.
+      if (recoveredRead) profileAdopted = false;
+      else rememberProfile(null);
+    }
   }
 
   function setStatus(text, kind = '') {
@@ -195,6 +262,7 @@
     const merged = model.merge(res.store, state.store, Date.now());
     if (!merged.ok) { setStatus(x('Records could not be saved.'), 'error'); return; }
     state.store = merged.store;
+    recoveredRead = false;
     hl.schedule(50);
     if (changes === gen) {
       if (hasFocusedField()) pendingAdopt = state.store;
@@ -223,6 +291,7 @@
     if (saving || changes !== gen) return false;
     readOnly = false;
     loaded = true;
+    recoveredRead = !!res.recovered;
     state.store = res.store;
     hl.schedule(50);
     setStatus('');
@@ -231,6 +300,7 @@
   }
 
   function render() {
+    resolveProfile();
     applyTabs();
     hl.update();
     addButton.disabled = !loaded;
@@ -238,6 +308,7 @@
     viewEl.hidden = state.view !== 'records';
     for (const view of extraViews.values()) view.element.hidden = state.view !== view.id;
     if (state.view !== 'records') return;
+    profilesBar.render(profileBar, state, actions);
     list.render(listEl, state, actions);
     if (!statusText) statusEl.hidden = true;
   }
@@ -297,6 +368,8 @@
       state.renaming = null;
       state.tagConfirm = null;
       state.tagDraft = null;
+      state.pendingProfile = null;
+      state.profileConfirm = null;
     }
     applyTabs();
     render();
@@ -315,7 +388,8 @@
       render();
     },
     commitDraft(title, folderId) {
-      const res = model.addRecord(state.store, title, folderId, Date.now());
+      const profileId = shownProfile();
+      const res = model.addRecord(state.store, title, folderId, Date.now(), [], profileId ? [profileId] : []);
       state.draft = null;
       if (!res.ok) { setStatus(x('A record needs a title.'), 'error'); render(); return; }
       state.openRows.add(res.record.id);
@@ -382,6 +456,111 @@
     moveRecord(id, folderId) {
       model.moveRecord(state.store, id, folderId, Date.now());
       markChanged();
+      render();
+    },
+    selectProfile(profileId) {
+      const next = profileId && model.findProfile(state.store, profileId) ? profileId : null;
+      state.profile = next;
+      state.pendingProfile = null;
+      state.profileConfirm = null;
+      rememberProfile(next);
+      setStatus('');
+      render();
+    },
+    startProfileAdd() {
+      state.pendingProfile = { kind: 'new', value: '' };
+      state.profileConfirm = null;
+      render();
+    },
+    profileTyped(text) {
+      if (state.pendingProfile) state.pendingProfile.value = text;
+    },
+    startProfileRename(id) {
+      if (!model.findProfile(state.store, id)) return;
+      state.pendingProfile = { kind: 'rename', id };
+      state.profileConfirm = null;
+      render();
+    },
+    profileNameProblem(name) {
+      const clean = profileRules.normalizeName(name);
+      if (!clean) return x('A profile needs a name.');
+      if (clean.length > profileRules.MAX_NAME) return x('A profile name can be at most 200 characters.');
+      if (profileRules.isReserved(name)) return x('“All Records” is reserved for the view that shows every record.');
+      if (model.activeProfiles(state.store).some((p) => profileRules.profileKey(p.name) === profileRules.profileKey(name)
+        && !(state.pendingProfile && state.pendingProfile.id === p.id))) {
+        return x('A profile with that name already exists.');
+      }
+      return '';
+    },
+    commitProfileName(name) {
+      const problem = actions.profileNameProblem(name);
+      if (problem) { setStatus(problem, 'error'); render(); focusProfileInput(); return; }
+      const res = model.addProfile(state.store, name, Date.now());
+      state.pendingProfile = null;
+      if (!res.ok) {
+        setStatus(res.reason === 'rows' ? x('This library has too many profile records to add another.')
+          : res.reason === 'many' ? x('Profiles are full. Delete one you no longer use.')
+            : x('That profile was not created.'), 'error');
+      }
+      else { setStatus(''); markChanged(); }
+      render();
+      focusProfile(res.ok ? res.profile.id : null);
+    },
+    commitProfileRename(id, name) {
+      const problem = actions.profileNameProblem(name);
+      if (problem) { setStatus(problem, 'error'); render(); focusProfileInput(); return; }
+      const current = model.findProfile(state.store, id);
+      if (current && profileRules.normalizeName(name) === current.name) {
+        state.pendingProfile = null;
+        render();
+        focusProfile(id);
+        return;
+      }
+      const res = model.renameProfile(state.store, id, name, Date.now());
+      state.pendingProfile = null;
+      if (!res.ok) setStatus(x('That profile was not renamed.'), 'error');
+      else { setStatus(''); markChanged(); }
+      render();
+      focusProfile(id);
+    },
+    cancelProfileEdit() {
+      const id = state.pendingProfile && state.pendingProfile.kind === 'rename' ? state.pendingProfile.id : null;
+      state.pendingProfile = null;
+      render();
+      focusProfile(id);
+    },
+    confirmProfileDelete(id) { state.profileConfirm = id; state.pendingProfile = null; render(); },
+    cancelProfileDelete() {
+      const id = state.profileConfirm;
+      state.profileConfirm = null;
+      render();
+      focusProfile(id);
+    },
+    deleteProfile(id) {
+      model.deleteProfile(state.store, id, Date.now());
+      state.profileConfirm = null;
+      if (state.profile === id) {
+        state.profile = null;
+        rememberProfile(null);
+      }
+      setStatus('');
+      markChanged();
+      render();
+      focusProfile(state.profile);
+    },
+    addProfileToRecord(recordId, profileId) {
+      const res = model.addProfileToRecord(state.store, recordId, profileId, Date.now());
+      if (!res.ok) {
+        setStatus(res.reason === 'many'
+          ? x('A record can belong to {n} profiles.', { n: profileRules.MAX_PROFILES_PER_RECORD })
+          : x('That profile was not added.'), 'error');
+      } else { setStatus(''); markChanged(); }
+      render();
+    },
+    removeProfileFromRecord(recordId, profileId) {
+      const res = model.removeProfileFromRecord(state.store, recordId, profileId, Date.now());
+      if (!res.ok) setStatus(x('That profile was not removed.'), 'error');
+      else { setStatus(''); markChanged(); }
       render();
     },
     findTag(text) {
@@ -468,6 +647,8 @@
     if (state.folderConfirm) { actions.cancelFolderConfirm(); return; }
     if (state.pendingFolder) { actions.cancelFolderEdit(); return; }
     if (state.renaming) { actions.cancelRecordRename(); return; }
+    if (state.pendingProfile) { actions.cancelProfileEdit(); return; }
+    if (state.profileConfirm) { actions.cancelProfileDelete(); return; }
     if (state.tagConfirm) { actions.cancelTag(); return; }
     if (state.tagDraft) { actions.cancelTagEdit(); return; }
     if (state.query) { searchInput.value = ''; actions.setQuery(''); }
@@ -499,6 +680,13 @@
       }
     });
   }
+
+  window.addEventListener('neo-ext:book-opened', () => {
+    profileAdopted = false;
+    state.pendingProfile = null;
+    state.profileConfirm = null;
+    if (loaded) render();
+  });
 
   window.addEventListener('focus', () => {
     if (state.view === 'records' && !readOnly && !hasFocusedField() && changes === sentChanges) loadStore(false);
@@ -577,6 +765,7 @@
         }
       }
       if (next === 'find') {
+        actions.selectProfile(null);
         state.query = phrase;
         searchInput.value = phrase;
         render();
@@ -585,7 +774,8 @@
       }
       state.query = '';
       searchInput.value = '';
-      const res = model.addRecord(state.store, phrase, null, Date.now(), [phrase]);
+      const profileId = shownProfile();
+      const res = model.addRecord(state.store, phrase, null, Date.now(), [phrase], profileId ? [profileId] : []);
       if (!res.ok) {
         setStatus(res.reason === 'tag' ? x('That tag was not accepted.') : x('A record needs a title.'), 'error');
         render();

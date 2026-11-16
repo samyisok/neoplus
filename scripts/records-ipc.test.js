@@ -144,3 +144,21 @@ test('records-ipc: a corrupt file falls back on the last version that read whole
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).records.length, 2);
   assert.equal(JSON.parse(fs.readFileSync(file + '.bak', 'utf8')).records.length, 1, 'the good copy is not overwritten with the corrupt one');
 });
+
+test('records-ipc: a merge over the profile row cap is refused and leaves the file', async () => {
+  const { deps, file } = room();
+  const side = (prefix) => ({
+    format: 1,
+    folders: [],
+    records: [],
+    profiles: Array.from({ length: 1500 }, (_, i) => ({
+      id: `${prefix}-${i}`, name: `${prefix} ${i}`, nameAt: at, createdAt: at, deletedAt: 0
+    }))
+  });
+  fs.writeFileSync(file, JSON.stringify(side('a')));
+  const before = fs.readFileSync(file, 'utf8');
+  const write = await records.writeStore(deps, side('b'));
+  assert.equal(write.ok, false);
+  assert.equal(write.reason, 'large');
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+});

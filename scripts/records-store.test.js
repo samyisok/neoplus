@@ -17,7 +17,7 @@ const record = (id, title, t = at, extra = {}) => ({
 
 test('records-store: an empty store is valid and sorts to nothing', () => {
   const empty = store.empty();
-  assert.deepEqual(empty, { format: 1, folders: [], records: [] });
+  assert.deepEqual(empty, { format: 1, folders: [], records: [], profiles: [] });
   assert.deepEqual(store.normalize(empty).store, empty);
   assert.deepEqual(store.activeRecords(empty), []);
   assert.deepEqual(store.activeFolders(empty), []);

@@ -393,6 +393,290 @@ test('records never change the chapter, save state, or structural undo', async (
   assert.equal(after.undo, before.undo);
 });
 
+
+/* ---------- profiles (adr-022) ---------- */
+
+const profileChip = (name) => `[...document.querySelectorAll('.neo-profile-select')].find((b) => b.textContent === ${JSON.stringify(name)})`;
+const selectProfile = async (name) => {
+  await js(`(${profileChip(name)})?.click()`);
+  await tick(250);
+};
+const profilePressed = (name) => js(`(${profileChip(name)})?.getAttribute('aria-pressed') === 'true'`);
+const profileNames = () => js(`[...document.querySelectorAll('.neo-profile-select')].map((b) => b.textContent)`);
+const recordsInList = () => js(`[...document.querySelectorAll('.neo-record-title')].map((b) => b.textContent)`);
+const recordByName = (name) => `[...document.querySelectorAll('.neo-record')].find((r) => r.querySelector('.neo-record-title')?.textContent === ${JSON.stringify(name)})`;
+
+test('the profile bar lists All Records first, creates a profile, and filters to it', async () => {
+  await recordsTab();
+  assert.equal(await js(`!!document.querySelector('.neo-records-profile-bar')`), true);
+  assert.equal((await profileNames())[0], 'All Records');
+  assert.equal(await profilePressed('All Records'), true);
+  await click('#neo-records-add-profile');
+  await tick(100);
+  await type('.neo-profile-input', 'Silver Series');
+  await key('.neo-profile-input', 'Enter');
+  await tick(350);
+  assert.equal(await js(`(${profileChip('Silver Series')})?.textContent`), 'Silver Series');
+  await click('#neo-records-add-profile');
+  await tick(100);
+  await type('.neo-profile-input', 'silver series');
+  await key('.neo-profile-input', 'Enter');
+  await tick(250);
+  assert.match(await js(`document.querySelector('.neo-records-status-text')?.textContent || ''`), /already exists/);
+  await click('#neo-records-add-profile');
+  await tick(100);
+  await type('.neo-profile-input', 'all records');
+  await key('.neo-profile-input', 'Enter');
+  await tick(250);
+  assert.match(await js(`document.querySelector('.neo-records-status-text')?.textContent || ''`), /reserved/);
+  assert.equal((await profileNames()).filter((n) => n === 'All Records').length, 1);
+  await selectProfile('Silver Series');
+  assert.equal(await profilePressed('Silver Series'), true);
+  assert.match(await js(`document.querySelector('.neo-records-empty')?.textContent || ''`), /Silver Series/);
+  assert.deepEqual(await recordsInList(), []);
+  await click('#neo-records-add');
+  await tick(100);
+  await type('.neo-record-draft input', 'Profile Person');
+  await key('.neo-record-draft input', 'Enter');
+  await tick(350);
+  assert.deepEqual(await recordsInList(), ['Profile Person']);
+  await click('#neo-records-add-folder');
+  await tick(100);
+  await type('.neo-folder-input', 'Profile Folder');
+  await key('.neo-folder-input', 'Enter');
+  await tick(300);
+  await js(`(() => {
+    const g = [...document.querySelectorAll('.neo-record-group')].find((g) => g.querySelector('.neo-record-folder-name')?.textContent === 'Profile Folder');
+    g?.querySelector('.neo-record-folder-add')?.click();
+  })()`);
+  await tick(100);
+  await type('.neo-record-draft input', 'Folder Person');
+  await key('.neo-record-draft input', 'Enter');
+  await tick(350);
+  assert.equal(await js(`(${recordByName('Folder Person')})?.querySelector('.neo-record-profile-name')?.textContent`), 'Silver Series');
+  await selectProfile('All Records');
+  assert.equal((await recordsInList()).includes('Flint'), true);
+  assert.equal((await recordsInList()).includes('Profile Person'), true);
+  assert.equal((await recordsInList()).includes('Folder Person'), true);
+});
+
+test('search inside a profile ignores records of other profiles', async () => {
+  await recordsTab();
+  await click('#neo-records-add-profile');
+  await tick(100);
+  await type('.neo-profile-input', 'Other World');
+  await key('.neo-profile-input', 'Enter');
+  await tick(300);
+  await selectProfile('Other World');
+  await click('#neo-records-add');
+  await tick(100);
+  await type('.neo-record-draft input', 'Other Person');
+  await key('.neo-record-draft input', 'Enter');
+  await tick(350);
+  await selectProfile('Silver Series');
+  await type('#neo-records-search', 'Other Person');
+  await tick(250);
+  assert.deepEqual(await recordsInList(), []);
+  await key('#neo-records-search', 'Escape');
+  await tick(200);
+  await selectProfile('All Records');
+  await type('#neo-records-search', 'Other Person');
+  await tick(250);
+  assert.deepEqual(await recordsInList(), ['Other Person']);
+  await key('#neo-records-search', 'Escape');
+  await tick(200);
+});
+
+test('a profile renames in place, survives a reload, and its records stay when deleted', async () => {
+  await recordsTab();
+  const id = await js(`(${profileChip('Silver Series')})?.dataset.profile`);
+  await js(`(${profileChip('Silver Series')})?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`);
+  await tick(150);
+  await type('.neo-profile-input', 'Silver Saga');
+  await key('.neo-profile-input', 'Enter');
+  await tick(350);
+  assert.equal(await js(`(${profileChip('Silver Saga')})?.textContent`), 'Silver Saga');
+  await selectProfile('Silver Saga');
+  await openRow('Profile Person');
+  await tick(100);
+  assert.equal(await js(`(${recordByName('Profile Person')})?.querySelector('.neo-record-profile-name')?.textContent`), 'Silver Saga');
+  await wc.reload();
+  assert.equal(await waitFor(`typeof library !== 'undefined' && !!library`), true);
+  await openBook(BOOK1);
+  await js(`switchTab('manuscript')`);
+  await recordsTab();
+  assert.equal(await profilePressed('Silver Saga'), true, 'the book remembers its profile');
+  await js(`(() => { const item = (${profileChip('Silver Saga')})?.closest('.neo-profile-item'); item?.querySelector('.neo-profile-minus')?.click(); })()`);
+  await tick(150);
+  await click('.neo-profile-confirm-delete');
+  await tick(350);
+  assert.equal(await profilePressed('All Records'), true);
+  assert.equal((await recordsInList()).includes('Profile Person'), true);
+  assert.equal(await js(`(${profileChip('Silver Saga')})?.dataset.profile`), undefined);
+  assert.ok(id);
+});
+
+test('keyboard reaches profile entries and a record belongs to several profiles', async () => {
+  await recordsTab();
+  await js(`(${profileChip('All Records')})?.focus()`);
+  await key('.neo-profile-select', 'ArrowRight');
+  await tick(200);
+  assert.equal(await js(`document.activeElement?.classList.contains('neo-profile-select')`), true);
+  assert.equal(await profilePressed('Other World'), true);
+  await js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }))`);
+  await tick(200);
+  assert.equal(await profilePressed('All Records'), true);
+
+  await click('#neo-records-add-profile');
+  await tick(100);
+  await type('.neo-profile-input', 'Third Earth');
+  await key('.neo-profile-input', 'Enter');
+  await tick(300);
+  await js(`(${profileChip('Third Earth')})?.closest('.neo-profile-item')?.querySelector('.neo-profile-edit')?.click()`);
+  await tick(150);
+  await type('.neo-profile-input', 'Third Realm');
+  await key('.neo-profile-input', 'Enter');
+  await tick(350);
+  assert.equal(await js(`(${profileChip('Third Realm')})?.textContent`), 'Third Realm', 'the rename control works without a double-click');
+
+  await openRow('Profile Person');
+  await tick(100);
+  const addProfile = (name) => js(`(() => {
+    const row = ${recordByName('Profile Person')};
+    const select = row?.querySelector('.neo-record-profile-select');
+    const opt = [...(select?.options || [])].find((o) => o.textContent === ${JSON.stringify(name)});
+    if (!opt) return false;
+    select.value = opt.value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  assert.equal(await addProfile('Other World'), true);
+  await tick(350);
+  assert.equal(await addProfile('Third Realm'), true);
+  await tick(350);
+  assert.equal(await js(`(${recordByName('Profile Person')})?.querySelectorAll('.neo-record-profile-name').length`), 2);
+  await wc.reload();
+  assert.equal(await waitFor(`typeof library !== 'undefined' && !!library`), true);
+  await openBook(BOOK1);
+  await js(`switchTab('manuscript')`);
+  await recordsTab();
+  await openRow('Profile Person');
+  await tick(150);
+  assert.equal(await js(`(${recordByName('Profile Person')})?.querySelectorAll('.neo-record-profile-name').length`), 2, 'both memberships survive a restart');
+  await selectProfile('Other World');
+  assert.equal((await recordsInList()).includes('Profile Person'), true);
+  await selectProfile('All Records');
+  await js(`(() => {
+    const row = ${recordByName('Profile Person')};
+    const chip = [...row.querySelectorAll('.neo-record-profile')].find((c) => c.querySelector('.neo-record-profile-name')?.textContent === 'Other World');
+    chip?.querySelector('.neo-record-profile-remove')?.click();
+  })()`);
+  await tick(350);
+  await selectProfile('Other World');
+  assert.equal((await recordsInList()).includes('Profile Person'), false);
+  await selectProfile('Third Realm');
+  assert.equal((await recordsInList()).includes('Profile Person'), true);
+  await selectProfile('All Records');
+});
+
+test('a new record in All Records has no profile, and each book keeps its own choice', async () => {
+  await recordsTab();
+  await selectProfile('All Records');
+  await click('#neo-records-add');
+  await tick(100);
+  await type('.neo-record-draft input', 'Unfiled Person');
+  await key('.neo-record-draft input', 'Enter');
+  await tick(350);
+  await openRow('Unfiled Person');
+  await tick(100);
+  assert.equal(await js(`(${recordByName('Unfiled Person')})?.querySelectorAll('.neo-record-profile-name').length`), 0);
+  await selectProfile('Other World');
+  await openBook(BOOK2);
+  await js(`switchTab('manuscript')`);
+  await recordsTab();
+  assert.equal(await profilePressed('All Records'), true, 'a first visit starts on All Records');
+  await selectProfile('Other World');
+  await openBook(BOOK1);
+  await js(`switchTab('manuscript')`);
+  await recordsTab();
+  assert.equal(await profilePressed('Other World'), true);
+  assert.equal(await js(`localStorage.getItem('neo-record-profiles') !== null`), true);
+  const saved = fs.readFileSync(path.join(lib, 'records.json'), 'utf8');
+  assert.equal(saved.includes('neo-record-profiles'), false, 'the choice is not written into the library');
+});
+
+test('Create Record… joins the selected profile and Find Record… returns to All Records', async () => {
+  await recordsTab();
+  await selectProfile('Other World');
+  await js(`NeoRecords.openFromSelection('Lantern Keeper', 'record-create')`);
+  await tick(500);
+  assert.equal(await profilePressed('Other World'), true);
+  assert.equal((await recordsInList()).includes('Lantern Keeper'), true);
+  await openRow('Lantern Keeper');
+  await tick(100);
+  assert.equal(await js(`(${recordByName('Lantern Keeper')})?.querySelector('.neo-record-profile-name')?.textContent`), 'Other World');
+
+  await selectProfile('Other World');
+  await js(`NeoRecords.openFromSelection('Lantern Keeper', 'find')`);
+  await tick(500);
+  assert.equal(await profilePressed('All Records'), true);
+  assert.equal(await js(`document.getElementById('neo-records-search').value`), 'Lantern Keeper');
+  assert.equal((await recordsInList()).includes('Lantern Keeper'), true);
+  await key('#neo-records-search', 'Escape');
+  await tick(200);
+});
+
+test('a profile deleted on another device falls back while Records is open', async () => {
+  await recordsTab();
+  await selectProfile('Other World');
+  const id = await js(`(${profileChip('Other World')})?.dataset.profile`);
+  const file = path.join(lib, 'records.json');
+  const disk = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const p of disk.profiles || []) if (p.id === id) p.deletedAt = Date.now();
+  fs.writeFileSync(file, JSON.stringify(disk, null, 2));
+  await notesTab();
+  await recordsTab();
+  await tick(400);
+  assert.equal(await profilePressed('All Records'), true);
+  assert.equal((await js(`document.querySelector('.neo-records-status-text')?.textContent || ''`)).trim(), '', 'a deleted remembered profile is not an error');
+});
+
+
+test('a record stops at the profile cap and says why', async () => {
+  const now = Date.now();
+  const profiles = Array.from({ length: 51 }, (_, i) => ({
+    id: `p-cap-${i}`, name: `Cap Profile ${i}`, nameAt: now, createdAt: now, deletedAt: 0
+  }));
+  const record = {
+    id: 'r-cap', folderId: null, title: 'Cap Record', titleAt: now, body: '', bodyAt: now,
+    folderAt: now, createdAt: now, tags: [],
+    profiles: profiles.slice(0, 50).map((p) => ({ id: p.id, at: now, removedAt: 0 })),
+    deletedAt: 0
+  };
+  fs.writeFileSync(path.join(lib, 'records.json'), JSON.stringify({ format: 1, folders: [], records: [record], profiles }, null, 2));
+  await wc.reload();
+  assert.equal(await waitFor(`typeof library !== 'undefined' && !!library`), true);
+  await openBook(BOOK1);
+  await js(`switchTab('manuscript')`);
+  await recordsTab();
+  await openRow('Cap Record');
+  await tick(150);
+  assert.equal(await js(`(${recordByName('Cap Record')})?.querySelectorAll('.neo-record-profile-name').length`), 50);
+  const tried = await js(`(() => {
+    const row = ${recordByName('Cap Record')};
+    const select = row?.querySelector('.neo-record-profile-select');
+    const opt = [...(select?.options || [])].find((o) => o.textContent === 'Cap Profile 50');
+    if (!opt) return false;
+    select.value = opt.value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  assert.equal(tried, true);
+  await tick(350);
+  assert.match(await js(`document.querySelector('.neo-records-status-text')?.textContent || ''`), /50 profiles/);
+  assert.equal(await js(`(${recordByName('Cap Record')})?.querySelectorAll('.neo-record-profile-name').length`), 50);
+});
+
 /* ---------- runner ---------- */
 
 async function main() {
