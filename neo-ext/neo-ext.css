@@ -1052,3 +1052,158 @@ body.light { --rule: rgba(0, 0, 0, 0.18); }
 .neo-grammar-narrow .neo-grammar-lines { display: none; }
 
 /* Overrides the min-height above so the flex column can shrink at 300%. */
+
+/* ── adr-022: record profiles ─────────────────────────────────────────── */
+.neo-records-profile-bar {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+.neo-profile-item {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid var(--rule, rgba(255, 255, 255, 0.18));
+  border-radius: 999px;
+}
+.neo-profile-item:has(.neo-profile-select[aria-pressed="true"]) {
+  border-color: var(--accent, #c9a86a);
+}
+.neo-profile-select {
+  border: 0;
+  background: none;
+  color: var(--ink, #ddd);
+  font: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  padding: 3px 8px;
+  max-width: calc(170px * var(--ui-text, 1));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.neo-profile-select[aria-pressed="true"] { color: var(--accent, #c9a86a); }
+.neo-profile-edit,
+.neo-profile-minus {
+  display: none;
+  align-items: center;
+  border: 0;
+  background: none;
+  color: var(--muted, #888);
+  font: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.neo-profile-minus svg { width: calc(11px * var(--ui-text, 1)); height: calc(11px * var(--ui-text, 1)); }
+.neo-profile-item:hover .neo-profile-edit,
+.neo-profile-item:hover .neo-profile-minus,
+.neo-profile-item:focus-within .neo-profile-edit,
+.neo-profile-item:focus-within .neo-profile-minus { display: inline-flex; }
+.neo-profile-edit:hover { color: var(--accent, #c9a86a); }
+.neo-profile-minus:hover { color: #d97b6c; }
+.neo-profile-add {
+  flex: 0 0 auto;
+  font: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  padding: 3px 8px;
+  color: var(--muted, #999);
+  background: none;
+  border: 1px dashed var(--rule, rgba(255, 255, 255, 0.18));
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.neo-profile-add:hover { color: var(--accent, #c9a86a); border-color: var(--accent, #c9a86a); }
+.neo-profile-input {
+  flex: 0 0 auto;
+  min-width: calc(110px * var(--ui-text, 1));
+  font: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  padding: 3px 8px;
+  color: var(--ink, #ddd);
+  background: #282828;
+  border: 1px solid var(--accent, #c9a86a);
+  border-radius: 999px;
+  outline: none;
+}
+.neo-profile-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--muted, #aaa);
+  white-space: nowrap;
+}
+.neo-profile-confirm-delete,
+.neo-profile-confirm-cancel {
+  font: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  padding: 1px 6px;
+  border: 1px solid var(--rule, rgba(255, 255, 255, 0.18));
+  border-radius: 4px;
+  background: none;
+  color: var(--ink, #ddd);
+  cursor: pointer;
+}
+.neo-profile-confirm-delete:hover { color: #d97b6c; border-color: #d97b6c; }
+
+.neo-record-profiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--rule, rgba(255, 255, 255, 0.14));
+}
+.neo-record-profile {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--rule, rgba(255, 255, 255, 0.16));
+  border-radius: 4px;
+}
+.neo-record-profile-name {
+  border: 0;
+  background: none;
+  color: var(--muted, #aaa);
+  font: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  padding: 2px 2px 2px 7px;
+  cursor: pointer;
+  max-width: calc(170px * var(--ui-text, 1));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.neo-record-profile-name:hover { color: var(--accent, #c9a86a); }
+.neo-record-profile-remove {
+  border: 0;
+  background: none;
+  color: #777;
+  font: inherit;
+  font-size: calc(13px * var(--ui-text, 1));
+  line-height: 1;
+  padding: 1px 6px 3px 3px;
+  cursor: pointer;
+}
+.neo-record-profile-remove:hover { color: #d97b6c; }
+.neo-record-profile-select {
+  max-width: 100%;
+  font: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  color: var(--muted, #999);
+  background: #282828;
+  border: 1px dashed var(--rule, rgba(255, 255, 255, 0.18));
+  border-radius: 4px;
+  padding: 2px 4px;
+}

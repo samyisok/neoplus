@@ -58,7 +58,7 @@
     function render(listEl, state, actions) {
       listEl.innerHTML = '';
       const q = search.normalizeQuery(state.query);
-      const active = model.activeRecords(state.store);
+      const active = model.recordsInProfile(state.store, state.profile);
       const folders = model.activeFolders(state.store);
       const groups = [{ id: null, name: tx('Unsorted'), records: [] }];
       for (const folder of folders) groups.push({ id: folder.id, name: folder.name, records: [] });
@@ -89,9 +89,12 @@
       }
 
       if (!shown && !state.draft && !(state.pendingFolder && state.pendingFolder.kind === 'new')) {
+        const profile = state.profile ? model.findProfile(state.store, state.profile) : null;
         listEl.appendChild(el('div', 'neo-records-empty', q
           ? tx('No record matches “{query}”', { query: state.query.trim() })
-          : tx('No records yet.')));
+          : profile
+            ? tx('No records in “{name}”. Choose + Record to add one.', { name: profile.name })
+            : tx('No records yet.')));
       }
       paint(listEl, q);
     }
@@ -280,9 +283,49 @@
       select.value = model.folderOf(state.store, rec) || '';
       select.addEventListener('change', () => actions.moveRecord(rec.id, select.value || null));
       body.appendChild(select);
+      body.appendChild(profileStrip(rec, state, actions));
       body.appendChild(tagStrip(rec, state, actions));
       row.appendChild(body);
       return row;
+    }
+
+    // Profiles a record belongs to, apart from its manuscript tags. The cross
+    // removes only this membership; the name chooses that profile.
+    function profileStrip(rec, state, actions) {
+      const strip = el('div', 'neo-record-profiles');
+      const mine = model.recordProfiles(state.store, rec);
+      const mineIds = new Set(mine.map((profile) => profile.id));
+      for (const profile of mine) {
+        const chip = el('span', 'neo-record-profile');
+        const name = el('button', 'neo-record-profile-name', profile.name);
+        name.type = 'button';
+        name.dataset.profile = profile.id;
+        name.title = tx('Show “{name}”', { name: profile.name });
+        name.addEventListener('click', () => actions.selectProfile(profile.id));
+        const cross = el('button', 'neo-record-profile-remove', '×');
+        cross.type = 'button';
+        cross.dataset.profile = profile.id;
+        cross.setAttribute('aria-label', tx('Remove “{name}” from this record', { name: profile.name }));
+        cross.addEventListener('click', (e) => { e.stopPropagation(); actions.removeProfileFromRecord(rec.id, profile.id); });
+        chip.append(name, cross);
+        strip.appendChild(chip);
+      }
+      const select = el('select', 'neo-record-profile-select');
+      select.setAttribute('aria-label', tx('Add a profile to {title}', { title: rec.title }));
+      const none = el('option', '', tx('Add profile…'));
+      none.value = '';
+      select.appendChild(none);
+      for (const profile of model.activeProfiles(state.store)) {
+        if (mineIds.has(profile.id)) continue;
+        const opt = el('option', '', profile.name);
+        opt.value = profile.id;
+        select.appendChild(opt);
+      }
+      select.addEventListener('change', () => {
+        if (select.value) actions.addProfileToRecord(rec.id, select.value);
+      });
+      strip.appendChild(select);
+      return strip;
     }
 
     function tagStrip(rec, state, actions) {

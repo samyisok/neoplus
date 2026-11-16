@@ -16,7 +16,7 @@ const ROOT = path.join(__dirname, '..');
 // in AGENTS.md; the remaining planned seams (switchTab, counters) are added
 // here when they are implemented.
 const SEAMS = [
-  ['index.html', ['NEO-EXT seam', 'neo-ext/boot.js', 'neo-ext/settings.js', 'neo-ext/interface-size.js', 'neo-ext/api.js', 'neo-ext/thesaurus-window.js', 'neo-ext/thesaurus.js', 'neo-ext/lib/word-forms.js', 'neo-ext/lib/thesaurus-lookup.js', 'neo-ext/word-context.js', 'neo-ext/dictionary-window.js', 'neo-ext/dictionary.js', 'neo-ext/ai-dictionary-window.js', 'neo-ext/ai-dictionary.js', 'neo-ext/lib/side-resize.js', 'neo-ext/side-resize.js', 'neo-ext/lib/record-tags.js', 'neo-ext/lib/inventory-ledger.js', 'neo-ext/lib/inventory-anchor.js', 'neo-ext/lib/history-log.js', 'neo-ext/lib/records-store.js', 'neo-ext/record-tag-highlight.js', 'neo-ext/lib/records-search.js', 'neo-ext/records-list.js', 'neo-ext/records.js', 'neo-ext/inventory.js', 'neo-ext/lib/rephrase-context.js', 'neo-ext/lib/rephrase-endpoint.js', 'neo-ext/lib/rephrase-prompt.js', 'neo-ext/lib/rephrase-check.js', 'neo-ext/lib/rephrase-reasons.js', 'neo-ext/rephrase-settings.js', 'neo-ext/grammar-settings.js', 'neo-ext/ai-dictionary-settings.js', 'neo-ext/lib/dictionary-config.js', 'neo-ext/rephrase.js', 'neo-ext/grammar.js', 'neo-ext/lib/grammar-issues.js', 'neo-ext/lib/grammar-prompt.js', 'neo-ext/lib/grammar-config.js', 'neo-ext/grammar-board.js', 'neo-ext/history-record.js', 'neo-ext/history.js']],
+  ['index.html', ['NEO-EXT seam', 'neo-ext/boot.js', 'neo-ext/settings.js', 'neo-ext/interface-size.js', 'neo-ext/api.js', 'neo-ext/thesaurus-window.js', 'neo-ext/thesaurus.js', 'neo-ext/lib/word-forms.js', 'neo-ext/lib/thesaurus-lookup.js', 'neo-ext/word-context.js', 'neo-ext/dictionary-window.js', 'neo-ext/dictionary.js', 'neo-ext/ai-dictionary-window.js', 'neo-ext/ai-dictionary.js', 'neo-ext/lib/side-resize.js', 'neo-ext/side-resize.js', 'neo-ext/lib/record-tags.js', 'neo-ext/lib/record-profiles.js', 'neo-ext/lib/record-profile-choice.js', 'neo-ext/records-profiles.js', 'neo-ext/lib/inventory-ledger.js', 'neo-ext/lib/inventory-anchor.js', 'neo-ext/lib/history-log.js', 'neo-ext/lib/records-store.js', 'neo-ext/record-tag-highlight.js', 'neo-ext/lib/records-search.js', 'neo-ext/records-list.js', 'neo-ext/records.js', 'neo-ext/inventory.js', 'neo-ext/lib/rephrase-context.js', 'neo-ext/lib/rephrase-endpoint.js', 'neo-ext/lib/rephrase-prompt.js', 'neo-ext/lib/rephrase-check.js', 'neo-ext/lib/rephrase-reasons.js', 'neo-ext/rephrase-settings.js', 'neo-ext/grammar-settings.js', 'neo-ext/ai-dictionary-settings.js', 'neo-ext/lib/dictionary-config.js', 'neo-ext/rephrase.js', 'neo-ext/grammar.js', 'neo-ext/lib/grammar-issues.js', 'neo-ext/lib/grammar-prompt.js', 'neo-ext/lib/grammar-config.js', 'neo-ext/grammar-board.js', 'neo-ext/history-record.js', 'neo-ext/history.js']],
   ['backup-worker.js', ['NEO-EXT seam', 'records.json', "!name.endsWith('.tmp')", 'isSymbolicLink']],
   ['preload.js', ['NEO-EXT seam', "exposeInMainWorld('NeoForkNative'"]],
   ['main.js', [
@@ -69,6 +69,13 @@ function orderProblem(file, text) {
     const aiSettings = text.indexOf('neo-ext/ai-dictionary-settings.js');
     if (aiSettings >= 0 && (reasons < 0 || config < 0 || aiSettings < reasons || aiSettings < config)) {
       return 'ai-dictionary-settings.js must load after rephrase-reasons.js and dictionary-config.js';
+    }
+    const profileRules = text.indexOf('neo-ext/lib/record-profiles.js');
+    const recordStore = text.indexOf('neo-ext/lib/records-store.js');
+    const profileBar = text.indexOf('neo-ext/records-profiles.js');
+    if (profileRules < 0 || recordStore < 0 || profileBar < 0) return 'record profiles scripts are missing from index.html';
+    if (profileRules > recordStore || recordStore > profileBar) {
+      return 'record-profiles.js must load before records-store.js, and records-store.js before records-profiles.js';
     }
     return null;
   }

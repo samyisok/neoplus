@@ -99,8 +99,12 @@ async function writeNow(deps, payload) {
     try { deps.logError && deps.logError('records write: recovered from records.json.bak'); } catch { /* logging is a nicety */ }
   }
   const merged = model.merge(disk.store, clean.store, Date.now());
-  if (!merged.ok) return fail('unreadable');
-  const mergedText = JSON.stringify(merged.store, null, 2);
+  if (!merged.ok) return fail(merged.reason === 'profiles' ? 'large' : 'unreadable');
+  // The merged store must pass the same reader the next launch uses; never
+  // write a file that normalize would refuse.
+  const checked = model.normalize(merged.store);
+  if (!checked.ok) return fail(checked.reason === 'profiles' || checked.reason === 'count' ? 'large' : 'unreadable');
+  const mergedText = JSON.stringify(checked.store, null, 2);
   if (fileRules.sizeOfText(mergedText) > fileRules.MAX_BYTES) return fail('large');
 
   try {
@@ -110,7 +114,7 @@ async function writeNow(deps, payload) {
     const write = deps.writeFileDurable;
     if (typeof write !== 'function') return fail('write');
     await write(file, mergedText);
-    return { ok: true, store: merged.store };
+    return { ok: true, store: checked.store };
   } catch (err) {
     try { deps.logError && deps.logError('records write', err); } catch { /* logging is a nicety */ }
     return fail(err.code || 'write');
