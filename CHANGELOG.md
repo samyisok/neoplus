@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add Rephrase… for a selected phrase or paragraph: the local model writes one rewrite per profile, cards fill as they arrive, and choosing one replaces the selection as a single undoable edit. Settings gain tabs and an AI tab with the endpoint, model, key, and editable profiles. (`2026-10-31-adr-012-rephrase-local-llm`)
 
 ### Changed
+- Put the caret in a new record's description after Enter, including folder **+** and **Create Record…**, and unfold a folded group so the description is visible; clicking away still saves without stealing focus. (`2026-11-18-adr-024-record-description-focus`)
 - Collapse a record's folder, profile, and tag controls behind a **Details** button so each expanded card shows its title and description first; a tag search opens the matching record's details automatically. (`2026-11-18-adr-023-record-metadata-toggle`)
 - Remove the one-time prompt to add a cover-art API key when a story passes 1,000 words; automatic painting for configured writers and the abstract shelf cover are unchanged. (`2026-11-15-adr-021-no-cover-prompt`)
 - Merge upstream 1.6.1–1.6.3 into the fork: chapter headings with no title, snapshot thinning keeping unavailable history, typewriter scrolling at a page top, soft-hyphen marks, EPUB subtitles, quotes following the writer's own language, the portable .exe installer, Vietnamese and French, and File → Library Folder… now moving the books and offering NEO Pocket's iCloud folder. (`2026-11-07-adr-019-merge-upstream-1-6-3`)
