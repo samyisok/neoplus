@@ -407,6 +407,12 @@ Profiles separate records by book, series, or world while **All Records** shows 
 
 Each book remembers its profile in this device's `localStorage` under `neo-record-profiles` through the pure `neo-ext/lib/record-profile-choice.js`; it is never written into `library.json` or `book.json`. A first visit, a deleted profile, and a profile deleted on another device all fall back to **All Records**. Profiles live inside `records.json`, so the existing read/write merge, `.bak`, size cap, iCloud wait, and both backups carry them. Pocket is unchanged, so profiles are desktop-only. Tests: `scripts/record-profiles.test.js`, `scripts/record-profile-choice.test.js`, and `npm run test:records`.
 
+### Record metadata disclosure (adr-023)
+
+An expanded record shows its title and description; its folder selector, profile chips, and tag chips stay behind one quiet **Details** button. `neo-ext/lib/record-details.js` is pure and owns the state: `{ open: Set, closed: Set }` with `isOpen(state, id, tagMatched)`, `toggle`, `forget`, `resetSearch`, and `clear`. `records.js` holds one state object; `records-list.js` renders `div.neo-record-meta` with the `hidden` attribute, so its controls leave the tab order and accessibility tree until Details is chosen.
+
+Details are for this view only. Folding a record calls `forget`; leaving Records or switching books calls `clear`; nothing is written to `records.json`, `library.json`, `book.json`, or `localStorage`. A search that matches a record's tag derives its details open; closing them while the same query stays puts the id in `closed`, and a changed query clears that set. A title or description match leaves details hidden. The toggle re-focuses the new Details button after the row re-renders. Tests: `scripts/record-details.test.js` and `npm run test:records`; existing folder/profile/tag e2e cases open Details first. Pocket has none of this.
+
 ### Inventory (adr-008)
 
 A book can carry a ledger of items and status — coins, health, magic — and the pane shows the balance as of the chapter the writer is in. `neo-ext/lib/inventory-ledger.js` is pure (items, transactions, `balances`, `log`, merge) and `neo-ext/lib/inventory-anchor.js` is pure too (hash, reconcile). `neo-ext/inventory.js` owns the pane view, the modal, the log, and reconciliation; `neo-ext/inventory-main.js` owns the book's file.

@@ -1207,3 +1207,27 @@ body.light { --rule: rgba(0, 0, 0, 0.18); }
   border-radius: 4px;
   padding: 2px 4px;
 }
+
+/* ── adr-023: record metadata disclosure ─────────────────────────────── */
+.neo-record-details {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted, #888);
+  font: inherit;
+  font-size: calc(11px * var(--ui-text, 1));
+  cursor: pointer;
+}
+.neo-record-details:hover { color: var(--accent, #c9a86a); }
+.neo-record-details:focus-visible { outline: 1px solid var(--accent, #c9a86a); outline-offset: 2px; }
+.neo-record-details-chevron {
+  font-size: calc(9px * var(--ui-text, 1));
+  line-height: 1;
+}
+.neo-record-details-label { letter-spacing: 0.2px; }
+.neo-record-meta { margin-top: 2px; }
+.neo-record-meta[hidden] { display: none; }
