@@ -70,6 +70,22 @@ const openBook = async (id) => {
   await waitFor(`typeof book !== 'undefined' && book && book.id === ${JSON.stringify(id)}`);
   await tick(500);
 };
+const showDetails = async (title) => {
+  const opened = await js(`(() => {
+    const find = () => [...document.querySelectorAll('.neo-record')]
+      .find((r) => r.querySelector('.neo-record-title')?.textContent === ${JSON.stringify(title)});
+    let r = find();
+    if (!r) return false;
+    if (!r.classList.contains('open')) { r.querySelector('.neo-record-title').click(); r = find(); }
+    const d = r && r.querySelector('.neo-record-details');
+    if (!d) return false;
+    if (d.getAttribute('aria-expanded') !== 'true') d.click();
+    return true;
+  })()`);
+  await tick(150);
+  if (!opened) throw new Error('could not open details for ' + title);
+  return opened;
+};
 const pinPane = (on = true) => js(`pinPane('side', ${on ? 'true' : 'false'})`);
 const recordsTab = async () => {
   await pinPane(true);
@@ -317,8 +333,7 @@ test('F6 reaches the records search, and moving a record changes its folder', as
     await js(`(() => { const g = [...document.querySelectorAll('.neo-record-group')].find((g) => g.querySelector('.neo-record-folder-name')?.textContent === 'Unsorted'); g?.querySelector('.neo-record-folder-name')?.click(); })()`);
     await tick(100);
   }
-  await openRow('Flint');
-  await tick(100);
+  await showDetails('Flint');
   const moved = await js(`(() => {
     const r = [...document.querySelectorAll('.neo-record')].find((r) => r.querySelector('.neo-record-title')?.textContent === 'Flint');
     const s = r?.querySelector('.neo-record-folder-select');
@@ -394,6 +409,218 @@ test('records never change the chapter, save state, or structural undo', async (
 });
 
 
+
+/* ---------- details disclosure (adr-023) ---------- */
+
+const detailsRow = (title) => `[...document.querySelectorAll('.neo-record')].find((r) => r.querySelector('.neo-record-title')?.textContent === ${JSON.stringify(title)})`;
+const detailsState = (title) => js(`(() => {
+  const r = ${detailsRow(title)};
+  const d = r?.querySelector('.neo-record-details');
+  const m = r?.querySelector('.neo-record-meta');
+  return {
+    row: !!r,
+    text: !!r?.querySelector('.neo-record-text'),
+    details: !!d,
+    label: d?.textContent || '',
+    expanded: d?.getAttribute('aria-expanded'),
+    meta: !!m,
+    hidden: m ? !!m.hidden : null,
+    folder: !!m?.querySelector('.neo-record-folder-select'),
+    tag: !!m?.querySelector('.neo-record-tags'),
+    profile: !!m?.querySelector('.neo-record-profiles')
+  };
+})()`);
+
+test('an expanded record shows title and description and hides metadata behind Details', async () => {
+  await recordsTab();
+  await openRow('Flint');
+  await tick(150);
+  let s = await detailsState('Flint');
+  assert.equal(s.row, true);
+  assert.equal(s.text, true);
+  assert.equal(s.details, true);
+  assert.match(s.label, /Details/);
+  assert.equal(s.expanded, 'false');
+  assert.equal(s.meta, true);
+  assert.equal(s.hidden, true);
+  assert.equal(s.folder, true);
+  assert.equal(s.tag, true);
+  assert.equal(s.profile, true);
+
+  await js(`(${detailsRow('Flint')})?.querySelector('.neo-record-details')?.click()`);
+  await tick(150);
+  s = await detailsState('Flint');
+  assert.equal(s.expanded, 'true');
+  assert.equal(s.hidden, false);
+  assert.equal(await js(`!!(${detailsRow('Flint')})?.querySelector('.neo-record-folder-select')?.offsetParent`), true);
+
+  await js(`(${detailsRow('Flint')})?.querySelector('.neo-record-details')?.click()`);
+  await tick(150);
+  s = await detailsState('Flint');
+  assert.equal(s.expanded, 'false');
+  assert.equal(s.hidden, true);
+});
+
+test('a record with no metadata still offers Details, and a new record starts hidden', async () => {
+  await recordsTab();
+  await openRow('A new record');
+  await tick(100);
+  let s = await detailsState('A new record');
+  assert.equal(s.details, true);
+  assert.equal(s.hidden, true);
+  await js(`(${detailsRow('A new record')})?.querySelector('.neo-record-details')?.click()`);
+  await tick(100);
+  s = await detailsState('A new record');
+  assert.equal(s.hidden, false);
+  assert.equal(await js(`!!(${detailsRow('A new record')})?.querySelector('.neo-tag-add')`), true);
+  assert.equal(await js(`!!(${detailsRow('A new record')})?.querySelector('.neo-record-profile-select')`), true);
+
+  await click('#neo-records-add');
+  await tick(100);
+  await type('.neo-record-draft input', 'Details Draft');
+  await key('.neo-record-draft input', 'Enter');
+  await tick(350);
+  s = await detailsState('Details Draft');
+  assert.equal(s.row, true);
+  assert.equal(s.expanded, 'false');
+  assert.equal(s.hidden, true);
+});
+
+
+test('details are forgotten on fold, leaving Records, and reload', async () => {
+  await recordsTab();
+  await showDetails('Flint');
+  assert.equal((await detailsState('Flint')).hidden, false);
+
+  await js(`(${detailsRow('Flint')})?.querySelector('.neo-record-title')?.click()`);
+  await tick(150);
+  await openRow('Flint');
+  await tick(150);
+  assert.equal((await detailsState('Flint')).hidden, true, 'folding forgets the details');
+
+  await showDetails('Flint');
+  assert.equal((await detailsState('Flint')).hidden, false);
+  await notesTab();
+  await recordsTab();
+  await openRow('Flint');
+  await tick(150);
+  assert.equal((await detailsState('Flint')).hidden, true, 'returning to Records forgets the details');
+
+  await showDetails('Flint');
+  assert.equal((await detailsState('Flint')).hidden, false);
+  await wc.reload();
+  assert.equal(await waitFor(`typeof library !== 'undefined' && !!library`), true);
+  await openBook(BOOK1);
+  await js(`switchTab('manuscript')`);
+  await recordsTab();
+  await openRow('Flint');
+  await tick(150);
+  assert.equal((await detailsState('Flint')).hidden, true, 'a restart forgets the details');
+});
+
+test('opening details writes no record, book, library, or device state', async () => {
+  await recordsTab();
+  const files = ['records.json', 'library.json'].map((name) => ({
+    name, path: path.join(lib, name), text: fs.existsSync(path.join(lib, name)) ? fs.readFileSync(path.join(lib, name), 'utf8') : ''
+  }));
+  const book = path.join(lib, BOOK1, 'book.json');
+  const bookText = fs.readFileSync(book, 'utf8');
+  const before = await js(`(() => ({
+    storage: JSON.stringify(Object.entries(localStorage).sort()),
+    html: chapterHTML[book.chapterOrder[0]],
+    saved: savedHTML[book.chapterOrder[0]],
+    undo: undoStack.length,
+    redo: redoStack.length
+  }))()`);
+  await showDetails('Flint');
+  await js(`(${detailsRow('Flint')})?.querySelector('.neo-record-details')?.click()`);
+  await tick(900);
+  const after = await js(`(() => ({
+    storage: JSON.stringify(Object.entries(localStorage).sort()),
+    html: chapterHTML[book.chapterOrder[0]],
+    saved: savedHTML[book.chapterOrder[0]],
+    undo: undoStack.length,
+    redo: redoStack.length
+  }))()`);
+  assert.deepEqual(after, before);
+  for (const f of files) assert.equal(fs.readFileSync(f.path, 'utf8'), f.text, f.name);
+  assert.equal(fs.readFileSync(book, 'utf8'), bookText, 'book.json');
+});
+
+test('the Details button works from the keyboard and its hidden controls are out of reach', async () => {
+  await recordsTab();
+  await openRow('Flint');
+  await tick(150);
+  const hidden = await js(`(() => {
+    const r = ${detailsRow('Flint')};
+    const d = r?.querySelector('.neo-record-details');
+    const meta = r?.querySelector('.neo-record-meta');
+    const controls = [...(meta?.querySelectorAll('button, input, select, [tabindex]') || [])];
+    return { focusable: !!d && d.tabIndex >= 0 && !d.disabled, hidden: meta?.hidden === true, reachable: controls.some((c) => c.offsetParent !== null) };
+  })()`);
+  assert.equal(hidden.focusable, true);
+  assert.equal(hidden.hidden, true);
+  assert.equal(hidden.reachable, false);
+
+  win.focus();
+  await js(`(${detailsRow('Flint')})?.querySelector('.neo-record-details')?.focus()`);
+  wc.sendInputEvent({ type: 'char', keyCode: '\r' });
+  await tick(200);
+  assert.equal((await detailsState('Flint')).expanded, 'true');
+  assert.equal(await js(`document.activeElement?.classList.contains('neo-record-details')`), true, 'focus stays on the control');
+  wc.sendInputEvent({ type: 'keyDown', keyCode: 'Space' });
+  wc.sendInputEvent({ type: 'keyUp', keyCode: 'Space' });
+  await tick(200);
+  assert.equal((await detailsState('Flint')).expanded, 'false');
+});
+
+
+test('a tag search opens details, while title and description matches do not', async () => {
+  await recordsTab();
+  await showDetails('Flint');
+  await js(`(${detailsRow('Flint')})?.querySelector('.neo-tag-add')?.click()`);
+  await tick(100);
+  await type('.neo-tag-input', 'FlintTag');
+  await key('.neo-tag-input', 'Enter');
+  await tick(600);
+  assert.equal(await js(`[...(${detailsRow('Flint')})?.querySelectorAll('.neo-tag-name') || []].some((b) => b.textContent === 'FlintTag')`), true);
+
+  await js(`(${detailsRow('Flint')})?.querySelector('.neo-record-details')?.click()`);
+  await tick(100);
+  await type('#neo-records-search', 'Details Draft');
+  await tick(250);
+  const titleMatch = await detailsState('Details Draft');
+  assert.equal(titleMatch.row, true);
+  if (titleMatch.meta) assert.equal(titleMatch.hidden, true, 'a title match stays folded');
+  else assert.equal(titleMatch.details, false, 'a title match does not create an open details body');
+
+  await type('#neo-records-search', 'missing leg');
+  await tick(250);
+  assert.equal((await detailsState('Flint')).hidden, true, 'a description match stays folded');
+
+  await type('#neo-records-search', 'FlintTag');
+  await tick(250);
+  let s = await detailsState('Flint');
+  assert.equal(s.hidden, false, 'a tag match opens details');
+  assert.equal(await js(`[...(${detailsRow('Flint')})?.querySelectorAll('.neo-tag-name') || []].some((b) => b.textContent === 'FlintTag')`), true);
+
+  await js(`(${detailsRow('Flint')})?.querySelector('.neo-record-details')?.click()`);
+  await tick(150);
+  assert.equal((await detailsState('Flint')).hidden, true);
+  await type('#neo-records-search', 'FlintTag');
+  await tick(250);
+  assert.equal((await detailsState('Flint')).hidden, true, 'closing keeps it closed for the same query');
+
+  await key('#neo-records-search', 'Escape');
+  await tick(250);
+  await type('#neo-records-search', 'FlintTag');
+  await tick(250);
+  s = await detailsState('Flint');
+  assert.equal(s.hidden, false, 'a new query opens it again');
+  await key('#neo-records-search', 'Escape');
+  await tick(250);
+});
+
 /* ---------- profiles (adr-022) ---------- */
 
 const profileChip = (name) => `[...document.querySelectorAll('.neo-profile-select')].find((b) => b.textContent === ${JSON.stringify(name)})`;
@@ -453,6 +680,7 @@ test('the profile bar lists All Records first, creates a profile, and filters to
   await type('.neo-record-draft input', 'Folder Person');
   await key('.neo-record-draft input', 'Enter');
   await tick(350);
+  await showDetails('Folder Person');
   assert.equal(await js(`(${recordByName('Folder Person')})?.querySelector('.neo-record-profile-name')?.textContent`), 'Silver Series');
   await selectProfile('All Records');
   assert.equal((await recordsInList()).includes('Flint'), true);
@@ -497,8 +725,7 @@ test('a profile renames in place, survives a reload, and its records stay when d
   await tick(350);
   assert.equal(await js(`(${profileChip('Silver Saga')})?.textContent`), 'Silver Saga');
   await selectProfile('Silver Saga');
-  await openRow('Profile Person');
-  await tick(100);
+  await showDetails('Profile Person');
   assert.equal(await js(`(${recordByName('Profile Person')})?.querySelector('.neo-record-profile-name')?.textContent`), 'Silver Saga');
   await wc.reload();
   assert.equal(await waitFor(`typeof library !== 'undefined' && !!library`), true);
@@ -539,8 +766,7 @@ test('keyboard reaches profile entries and a record belongs to several profiles'
   await tick(350);
   assert.equal(await js(`(${profileChip('Third Realm')})?.textContent`), 'Third Realm', 'the rename control works without a double-click');
 
-  await openRow('Profile Person');
-  await tick(100);
+  await showDetails('Profile Person');
   const addProfile = (name) => js(`(() => {
     const row = ${recordByName('Profile Person')};
     const select = row?.querySelector('.neo-record-profile-select');
@@ -560,8 +786,7 @@ test('keyboard reaches profile entries and a record belongs to several profiles'
   await openBook(BOOK1);
   await js(`switchTab('manuscript')`);
   await recordsTab();
-  await openRow('Profile Person');
-  await tick(150);
+  await showDetails('Profile Person');
   assert.equal(await js(`(${recordByName('Profile Person')})?.querySelectorAll('.neo-record-profile-name').length`), 2, 'both memberships survive a restart');
   await selectProfile('Other World');
   assert.equal((await recordsInList()).includes('Profile Person'), true);
@@ -587,8 +812,7 @@ test('a new record in All Records has no profile, and each book keeps its own ch
   await type('.neo-record-draft input', 'Unfiled Person');
   await key('.neo-record-draft input', 'Enter');
   await tick(350);
-  await openRow('Unfiled Person');
-  await tick(100);
+  await showDetails('Unfiled Person');
   assert.equal(await js(`(${recordByName('Unfiled Person')})?.querySelectorAll('.neo-record-profile-name').length`), 0);
   await selectProfile('Other World');
   await openBook(BOOK2);
@@ -612,8 +836,7 @@ test('Create Record… joins the selected profile and Find Record… returns to 
   await tick(500);
   assert.equal(await profilePressed('Other World'), true);
   assert.equal((await recordsInList()).includes('Lantern Keeper'), true);
-  await openRow('Lantern Keeper');
-  await tick(100);
+  await showDetails('Lantern Keeper');
   assert.equal(await js(`(${recordByName('Lantern Keeper')})?.querySelector('.neo-record-profile-name')?.textContent`), 'Other World');
 
   await selectProfile('Other World');
@@ -659,8 +882,7 @@ test('a record stops at the profile cap and says why', async () => {
   await openBook(BOOK1);
   await js(`switchTab('manuscript')`);
   await recordsTab();
-  await openRow('Cap Record');
-  await tick(150);
+  await showDetails('Cap Record');
   assert.equal(await js(`(${recordByName('Cap Record')})?.querySelectorAll('.neo-record-profile-name').length`), 50);
   const tried = await js(`(() => {
     const row = ${recordByName('Cap Record')};

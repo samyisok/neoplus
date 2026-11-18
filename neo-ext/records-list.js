@@ -9,6 +9,7 @@
   const model = root.NeoRecordsStore;
   const search = root.NeoRecordsSearch;
   const tagRules = root.NeoRecordTags;
+  const detailsRules = root.NeoRecordDetails;
 
   function create(x) {
     const tx = (s, vars) => (typeof x === 'function' ? x(s, vars) : s);
@@ -209,6 +210,8 @@
 
     function recordRow(rec, state, actions, q) {
       const matches = search.matches(rec, q);
+      const tagMatched = !!q && matches.tags;
+      const detailsOpen = detailsRules.isOpen(state.details, rec.id, tagMatched);
       const open = state.openRows.has(rec.id) || (!!q && (matches.body || matches.tags));
       const row = el('div', 'neo-record' + (open ? ' open' : ''));
       row.dataset.id = rec.id;
@@ -270,6 +273,23 @@
       text.textContent = rec.body;
       text.addEventListener('input', () => actions.setBody(rec.id, text.innerText));
       body.appendChild(text);
+      const metaId = 'neo-record-meta-' + String(rec.id).replace(/\s+/g, '-');
+      const toggle = el('button', 'neo-record-details');
+      toggle.type = 'button';
+      toggle.setAttribute('aria-expanded', String(detailsOpen));
+      toggle.setAttribute('aria-controls', metaId);
+      toggle.setAttribute('aria-label', detailsOpen
+        ? tx('Hide details for {title}', { title: rec.title })
+        : tx('Show details for {title}', { title: rec.title }));
+      const chevron = el('span', 'neo-record-details-chevron', detailsOpen ? '▾' : '▸');
+      chevron.setAttribute('aria-hidden', 'true');
+      toggle.append(chevron, el('span', 'neo-record-details-label', tx('Details')));
+      toggle.addEventListener('click', () => actions.toggleDetails(rec.id, tagMatched));
+      body.appendChild(toggle);
+
+      const meta = el('div', 'neo-record-meta');
+      meta.id = metaId;
+      meta.hidden = !detailsOpen;
       const select = el('select', 'neo-record-folder-select');
       select.setAttribute('aria-label', tx('Folder for {title}', { title: rec.title }));
       const none = el('option', '', tx('Unsorted'));
@@ -282,9 +302,10 @@
       }
       select.value = model.folderOf(state.store, rec) || '';
       select.addEventListener('change', () => actions.moveRecord(rec.id, select.value || null));
-      body.appendChild(select);
-      body.appendChild(profileStrip(rec, state, actions));
-      body.appendChild(tagStrip(rec, state, actions));
+      meta.appendChild(select);
+      meta.appendChild(profileStrip(rec, state, actions));
+      meta.appendChild(tagStrip(rec, state, actions));
+      body.appendChild(meta);
       row.appendChild(body);
       return row;
     }

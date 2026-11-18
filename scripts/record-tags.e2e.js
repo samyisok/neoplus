@@ -46,6 +46,22 @@ const openBook = async (id) => {
   await waitFor(`typeof book !== 'undefined' && book && book.id === ${JSON.stringify(id)}`);
   await tick(500);
 };
+const showDetails = async (title) => {
+  const opened = await js(`(() => {
+    const find = () => [...document.querySelectorAll('.neo-record')]
+      .find((r) => r.querySelector('.neo-record-title')?.textContent === ${JSON.stringify(title)});
+    let r = find();
+    if (!r) return false;
+    if (!r.classList.contains('open')) { r.querySelector('.neo-record-title').click(); r = find(); }
+    const d = r && r.querySelector('.neo-record-details');
+    if (!d) return false;
+    if (d.getAttribute('aria-expanded') !== 'true') d.click();
+    return true;
+  })()`);
+  await tick(150);
+  if (!opened) throw new Error('could not open details for ' + title);
+  return opened;
+};
 const type = (sel, text) => js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; if (el.tagName === 'INPUT') el.value = ${JSON.stringify(text)}; else el.textContent = ${JSON.stringify(text)}; el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
 const key = (sel, k) => js(`document.querySelector(${JSON.stringify(sel)})?.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true, cancelable: true }))`);
 const recordsState = () => js(`(() => ({
@@ -53,7 +69,7 @@ const recordsState = () => js(`(() => ({
   panePinned: document.getElementById('side-pane')?.dataset.pinned === '1',
   query: document.getElementById('neo-records-search')?.value || '',
   rows: [...document.querySelectorAll('.neo-record-title')].map((b) => b.textContent),
-  tags: [...document.querySelectorAll('.neo-tag-name')].map((b) => b.textContent),
+  tags: [...document.querySelectorAll('.neo-tag-name')].filter((b) => b.offsetParent !== null).map((b) => b.textContent),
   eye: !!document.getElementById('records-eye') && !document.getElementById('records-eye').hidden,
   eyeOn: document.getElementById('records-eye')?.getAttribute('aria-pressed') === 'true',
   find: !document.getElementById('searchbar').hidden,
@@ -70,12 +86,13 @@ test('create a record from a phrase: pin, title, first tag, description focus', 
   await waitFor(`!!document.querySelector('.neo-record-title')`);
   await tick(300);
   assert.equal(ok, true);
+  assert.equal(await js(`document.activeElement?.classList.contains('neo-record-text')`), true);
+  assert.equal(await showDetails('Long Chen'), true);
   const s = await recordsState();
   assert.equal(s.view, true);
   assert.equal(s.panePinned, true);
   assert.deepEqual(s.rows, ['Long Chen']);
   assert.deepEqual(s.tags, ['Long Chen']);
-  assert.equal(await js(`document.activeElement?.classList.contains('neo-record-text')`), true);
   assert.equal(await js(`NeoRecords.tagExists('long chen')`), true);
 });
 
@@ -91,12 +108,12 @@ test('find an existing tag opens Records with the phrase in the search', async (
 test('a multi-word phrase stays one title and one tag', async () => {
   await js(`NeoRecords.openFromSelection('Ice Metal Core', 'create')`);
   await waitFor(`[...document.querySelectorAll('.neo-record-title')].some((b) => b.textContent === 'Ice Metal Core')`);
-  assert.equal(await js(`[...document.querySelectorAll('.neo-tag-name')].some((b) => b.textContent === 'Ice Metal Core')`), true);
+  assert.equal(await showDetails('Ice Metal Core'), true);
+  assert.equal(await js(`[...document.querySelectorAll('.neo-tag-name')].filter((b) => b.offsetParent !== null).some((b) => b.textContent === 'Ice Metal Core')`), true);
 });
 
 test('manual tags add, dedupe, remove with confirmation', async () => {
-  await js(`(() => { const row = [...document.querySelectorAll('.neo-record')].find((r) => r.querySelector('.neo-record-title')?.textContent === 'Long Chen'); if (!row?.classList.contains('open')) row.querySelector('.neo-record-title').click(); })()`);
-  await tick(100);
+  assert.equal(await showDetails('Long Chen'), true);
   await js(`(() => { const row = [...document.querySelectorAll('.neo-record')].find((r) => r.querySelector('.neo-record-title')?.textContent === 'Long Chen'); row.querySelector('.neo-tag-add').click(); })()`);
   await tick(100);
   await type('.neo-tag-input', 'Silver Series');
@@ -121,6 +138,7 @@ test('manual tags add, dedupe, remove with confirmation', async () => {
 });
 
 test('a tag chip opens Find over the manuscript', async () => {
+  assert.equal(await showDetails('Long Chen'), true);
   await js(`(() => { const chip = [...document.querySelectorAll('.neo-tag')].find((c) => c.querySelector('.neo-tag-name')?.textContent === 'Long Chen'); chip.querySelector('.neo-tag-name').click(); })()`);
   await waitFor(`!document.getElementById('searchbar').hidden`);
   await tick(300);
@@ -237,11 +255,7 @@ test('typing re-reads one chapter, not the whole book', async () => {
 test('a half-typed tag does not survive a view switch', async () => {
   await js(`NeoRecords.openFromSelection('Long Chen', 'find')`);
   await tick(400);
-  await js(`(() => {
-    const row = document.querySelector('.neo-record');
-    if (row && !row.classList.contains('open')) row.querySelector('.neo-record-title').click();
-  })()`);
-  await tick(150);
+  assert.equal(await showDetails('Long Chen'), true);
   await js(`document.querySelector('.neo-record .neo-tag-add').click()`);
   await tick(150);
   await type('.neo-tag-input', 'half typed');

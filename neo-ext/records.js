@@ -12,10 +12,11 @@
   const tagRules = window.NeoRecordTags;
   const profileRules = window.NeoRecordProfiles;
   const profileChoice = window.NeoRecordProfileChoice;
+  const detailsRules = window.NeoRecordDetails;
   const listFactory = window.NeoRecordsList;
   const profilesFactory = window.NeoProfileBar;
   const api = window.NeoExtApi;
-  if (!model || !search || !listFactory || !profileRules || !profileChoice || !profilesFactory || !api) return;
+  if (!model || !search || !listFactory || !profileRules || !profileChoice || !detailsRules || !profilesFactory || !api) return;
 
   const bridge = window.NeoForkNative || {};
   const pane = document.getElementById('side-pane');
@@ -31,6 +32,7 @@
     view: 'notes',
     query: '',
     profile: null,
+    details: detailsRules.empty(),
     openRows: new Set(),
     collapsed: new Set(),
     draft: null,
@@ -181,6 +183,23 @@
     setTimeout(() => {
       const input = profileBar.querySelector('.neo-profile-input');
       if (input) { input.focus({ preventScroll: true }); input.select(); }
+    }, 0);
+  }
+
+  // A row opened only by the old search closes with it; its Details state
+  // must not carry into the next opening.
+  function resetSearchDetails() {
+    detailsRules.resetSearch(state.details);
+    for (const id of [...state.details.open]) {
+      if (!state.openRows.has(id)) detailsRules.forget(state.details, id);
+    }
+  }
+
+  function focusDetails(id) {
+    setTimeout(() => {
+      const row = listEl.querySelector(`.neo-record[data-id="${CSS.escape(String(id))}"]`);
+      const button = row && row.querySelector('.neo-record-details');
+      if (button) button.focus({ preventScroll: true });
     }, 0);
   }
 
@@ -370,6 +389,7 @@
       state.tagDraft = null;
       state.pendingProfile = null;
       state.profileConfirm = null;
+      detailsRules.clear(state.details);
     }
     applyTabs();
     render();
@@ -377,10 +397,41 @@
 
   const actions = {
     setQuery(value) {
+      if (value !== state.query) resetSearchDetails();
       state.query = value;
       render();
     },
+    toggleDetails(id, tagMatched) {
+      const currentlyOpen = detailsRules.isOpen(state.details, id, tagMatched);
+      detailsRules.toggle(state.details, id, currentlyOpen);
+      const next = !currentlyOpen;
+      if (!next && ((state.tagConfirm && state.tagConfirm.id === id) || (state.tagDraft && state.tagDraft.id === id))) {
+        state.tagConfirm = null;
+        state.tagDraft = null;
+        render();
+        focusDetails(id);
+        return;
+      }
+      const row = listEl.querySelector(`.neo-record[data-id="${CSS.escape(String(id))}"]`);
+      const meta = row && row.querySelector('.neo-record-meta');
+      const button = row && row.querySelector('.neo-record-details');
+      if (!row || !meta || !button) {
+        render();
+        focusDetails(id);
+        return;
+      }
+      const title = row.querySelector('.neo-record-title')?.textContent || '';
+      meta.hidden = !next;
+      button.setAttribute('aria-expanded', String(next));
+      button.setAttribute('aria-label', next
+        ? x('Hide details for {title}', { title })
+        : x('Show details for {title}', { title }));
+      const chevron = button.querySelector('.neo-record-details-chevron');
+      if (chevron) chevron.textContent = next ? '▾' : '▸';
+      focusDetails(id);
+    },
     addRecord(folderId) {
+      if (state.query) resetSearchDetails();
       state.query = '';
       searchInput.value = '';
       state.draft = { folderId: folderId || null, title: '' };
@@ -399,7 +450,12 @@
     },
     cancelDraft() { state.draft = null; render(); },
     toggleRecord(id) {
-      if (state.openRows.has(id)) state.openRows.delete(id); else state.openRows.add(id);
+      if (state.openRows.has(id)) {
+        state.openRows.delete(id);
+        detailsRules.forget(state.details, id);
+        if (state.tagConfirm && state.tagConfirm.id === id) state.tagConfirm = null;
+        if (state.tagDraft && state.tagDraft.id === id) state.tagDraft = null;
+      } else state.openRows.add(id);
       render();
     },
     confirmRecord(id) { state.confirming = id; render(); },
@@ -408,6 +464,9 @@
       model.deleteRecord(state.store, id, Date.now());
       state.confirming = null;
       state.openRows.delete(id);
+      detailsRules.forget(state.details, id);
+      if (state.tagConfirm && state.tagConfirm.id === id) state.tagConfirm = null;
+      if (state.tagDraft && state.tagDraft.id === id) state.tagDraft = null;
       markChanged();
       render();
     },
@@ -685,6 +744,7 @@
     profileAdopted = false;
     state.pendingProfile = null;
     state.profileConfirm = null;
+    detailsRules.clear(state.details);
     if (loaded) render();
   });
 
@@ -766,12 +826,14 @@
       }
       if (next === 'find') {
         actions.selectProfile(null);
+        if (state.query !== phrase) resetSearchDetails();
         state.query = phrase;
         searchInput.value = phrase;
         render();
         setTimeout(() => searchInput.focus({ preventScroll: true }), 0);
         return true;
       }
+      if (state.query) resetSearchDetails();
       state.query = '';
       searchInput.value = '';
       const profileId = shownProfile();
