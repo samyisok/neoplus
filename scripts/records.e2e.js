@@ -621,6 +621,147 @@ test('a tag search opens details, while title and description matches do not', a
   await tick(250);
 });
 
+
+/* ---------- description focus (adr-024) ---------- */
+
+test('Enter on a new title focuses its description and opens the row', async () => {
+  await recordsTab();
+  const before = await js(`(() => ({ html: chapterHTML[book.chapterOrder[0]], undo: undoStack.length }))()`);
+  const countBefore = await js(`[...document.querySelectorAll('.neo-record-title')].filter((b) => b.textContent === 'Enter Focus').length`);
+  await click('#neo-records-add');
+  await tick(100);
+  await type('.neo-record-draft input', 'Enter Focus');
+  await key('.neo-record-draft input', 'Enter');
+  await tick(400);
+  const s = await js(`(() => {
+    const r = ${detailsRow('Enter Focus')};
+    const text = r?.querySelector('.neo-record-text');
+    const meta = r?.querySelector('.neo-record-meta');
+    return {
+      open: !!r?.classList.contains('open'),
+      active: !!text && document.activeElement === text,
+      visible: !!text && text.offsetParent !== null,
+      detailsHidden: meta ? meta.hidden : null,
+      count: [...document.querySelectorAll('.neo-record-title')].filter((b) => b.textContent === 'Enter Focus').length
+    };
+  })()`);
+  assert.equal(s.open, true);
+  assert.equal(s.active, true);
+  assert.equal(s.visible, true);
+  assert.equal(s.detailsHidden, true);
+  assert.equal(s.count, 1);
+  assert.equal(s.count, countBefore + 1);
+  const after = await js(`(() => ({ html: chapterHTML[book.chapterOrder[0]], undo: undoStack.length }))()`);
+  assert.equal(after.html, before.html);
+  assert.equal(after.undo, before.undo);
+  await tick(900);
+  const disk = JSON.parse(fs.readFileSync(path.join(lib, 'records.json'), 'utf8'));
+  assert.equal(disk.records.filter((r) => r.title === 'Enter Focus' && !r.deletedAt).length, 1);
+});
+
+test('a folder heading + focuses the description; blur saves without stealing focus', async () => {
+  await recordsTab();
+  await click('#neo-records-add-folder');
+  await tick(100);
+  await type('.neo-folder-input', 'Focus Folder');
+  await key('.neo-folder-input', 'Enter');
+  await tick(300);
+  await js(`(() => {
+    const g = [...document.querySelectorAll('.neo-record-group')].find((g) => g.querySelector('.neo-record-folder-name')?.textContent === 'Focus Folder');
+    g?.querySelector('.neo-record-folder-add')?.click();
+  })()`);
+  await tick(100);
+  await type('.neo-record-draft input', 'Folder Focus');
+  await key('.neo-record-draft input', 'Enter');
+  await tick(350);
+  const folderFocus = await js(`(() => {
+    const r = ${detailsRow('Folder Focus')};
+    const text = r?.querySelector('.neo-record-text');
+    return { active: !!text && document.activeElement === text, visible: !!text && text.offsetParent !== null };
+  })()`);
+  assert.equal(folderFocus.active, true);
+  assert.equal(folderFocus.visible, true);
+
+  await js(`(() => {
+    const g = [...document.querySelectorAll('.neo-record-group')].find((g) => g.querySelector('.neo-record-folder-name')?.textContent === 'Focus Folder');
+    if (g?.querySelector('.neo-record-folder-name')?.getAttribute('aria-expanded') === 'true') g.querySelector('.neo-record-folder-name').click();
+    g?.querySelector('.neo-record-folder-add')?.click();
+  })()`);
+  await tick(150);
+  await type('.neo-record-draft input', 'Folded Folder Focus');
+  await key('.neo-record-draft input', 'Enter');
+  await tick(400);
+  const foldedFolder = await js(`(() => {
+    const g = [...document.querySelectorAll('.neo-record-group')].find((g) => g.querySelector('.neo-record-folder-name')?.textContent === 'Focus Folder');
+    const r = ${detailsRow('Folded Folder Focus')};
+    const text = r?.querySelector('.neo-record-text');
+    return { expanded: g?.querySelector('.neo-record-folder-name')?.getAttribute('aria-expanded'), active: !!text && document.activeElement === text, visible: !!text && text.offsetParent !== null };
+  })()`);
+  assert.equal(foldedFolder.expanded, 'true');
+  assert.equal(foldedFolder.active, true);
+  assert.equal(foldedFolder.visible, true);
+
+  await js(`(() => {
+    const g = [...document.querySelectorAll('.neo-record-group')].find((g) => g.querySelector('.neo-record-folder-name')?.textContent === 'Unsorted');
+    if (g?.querySelector('.neo-record-folder-name')?.getAttribute('aria-expanded') === 'true') g.querySelector('.neo-record-folder-name').click();
+  })()`);
+  await tick(150);
+  await click('#neo-records-add');
+  await tick(100);
+  await type('.neo-record-draft input', 'Blur Focus');
+  await js(`document.getElementById('neo-records-search').focus()`);
+  await tick(400);
+  assert.equal(await js(`document.activeElement === document.getElementById('neo-records-search')`), true);
+  assert.equal(await js(`(() => { const g = [...document.querySelectorAll('.neo-record-group')].find((g) => g.querySelector('.neo-record-folder-name')?.textContent === 'Unsorted'); return g?.querySelector('.neo-record-folder-name')?.getAttribute('aria-expanded'); })()`), 'false', 'blur does not unfold the group');
+  await tick(900);
+  const blurDisk = JSON.parse(fs.readFileSync(path.join(lib, 'records.json'), 'utf8'));
+  assert.equal(blurDisk.records.some((r) => r.title === 'Blur Focus' && !r.deletedAt), true);
+});
+
+test('Enter unfolds a folded group so the focused description is visible', async () => {
+  await recordsTab();
+  await js(`(() => {
+    const g = [...document.querySelectorAll('.neo-record-group')].find((g) => g.querySelector('.neo-record-folder-name')?.textContent === 'Unsorted');
+    if (g?.querySelector('.neo-record-folder-name')?.getAttribute('aria-expanded') === 'true') g.querySelector('.neo-record-folder-name').click();
+  })()`);
+  await tick(200);
+  await click('#neo-records-add');
+  await tick(100);
+  await type('.neo-record-draft input', 'Folded Focus');
+  await key('.neo-record-draft input', 'Enter');
+  await tick(400);
+  const s = await js(`(() => {
+    const g = [...document.querySelectorAll('.neo-record-group')].find((g) => g.querySelector('.neo-record-folder-name')?.textContent === 'Unsorted');
+    const r = ${detailsRow('Folded Focus')};
+    const text = r?.querySelector('.neo-record-text');
+    return { expanded: g?.querySelector('.neo-record-folder-name')?.getAttribute('aria-expanded'), active: !!text && document.activeElement === text, visible: !!text && text.offsetParent !== null };
+  })()`);
+  assert.equal(s.expanded, 'true');
+  assert.equal(s.active, true);
+  assert.equal(s.visible, true);
+});
+
+test('Create Record… in a folded Unsorted focuses a visible description', async () => {
+  await recordsTab();
+  await js(`(() => {
+    const g = [...document.querySelectorAll('.neo-record-group')].find((g) => g.querySelector('.neo-record-folder-name')?.textContent === 'Unsorted');
+    if (g?.querySelector('.neo-record-folder-name')?.getAttribute('aria-expanded') === 'true') g.querySelector('.neo-record-folder-name').click();
+  })()`);
+  await tick(200);
+  await js(`NeoRecords.openFromSelection('Phrase Focus', 'create')`);
+  await tick(600);
+  const s = await js(`(() => {
+    const g = [...document.querySelectorAll('.neo-record-group')].find((g) => g.querySelector('.neo-record-folder-name')?.textContent === 'Unsorted');
+    const r = ${detailsRow('Phrase Focus')};
+    const text = r?.querySelector('.neo-record-text');
+    return { expanded: g?.querySelector('.neo-record-folder-name')?.getAttribute('aria-expanded'), active: !!text && document.activeElement === text, visible: !!text && text.offsetParent !== null, details: r?.querySelector('.neo-record-meta')?.hidden };
+  })()`);
+  assert.equal(s.expanded, 'true');
+  assert.equal(s.active, true);
+  assert.equal(s.visible, true);
+  assert.equal(s.details, true);
+});
+
 /* ---------- profiles (adr-022) ---------- */
 
 const profileChip = (name) => `[...document.querySelectorAll('.neo-profile-select')].find((b) => b.textContent === ${JSON.stringify(name)})`;
@@ -667,6 +808,7 @@ test('the profile bar lists All Records first, creates a profile, and filters to
   await key('.neo-record-draft input', 'Enter');
   await tick(350);
   assert.deepEqual(await recordsInList(), ['Profile Person']);
+  assert.equal(await js(`document.activeElement?.classList.contains('neo-record-text')`), true, 'a profile-created record focuses its description');
   await click('#neo-records-add-folder');
   await tick(100);
   await type('.neo-folder-input', 'Profile Folder');

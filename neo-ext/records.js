@@ -195,10 +195,29 @@
     }
   }
 
+  function revealCreatedRecord(record, focus) {
+    state.openRows.add(record.id);
+    if (focus) state.collapsed.delete(record.folderId || 'unsorted');
+    markChanged();
+    render();
+    hl.schedule(50);
+    if (focus) focusDescription(record.id);
+  }
+
+  function recordRowById(id) {
+    return listEl.querySelector(`.neo-record[data-id="${CSS.escape(String(id))}"]`);
+  }
+
+  function focusDescription(id) {
+    setTimeout(() => {
+      const text = recordRowById(id)?.querySelector('.neo-record-text');
+      if (text) text.focus();
+    }, 0);
+  }
+
   function focusDetails(id) {
     setTimeout(() => {
-      const row = listEl.querySelector(`.neo-record[data-id="${CSS.escape(String(id))}"]`);
-      const button = row && row.querySelector('.neo-record-details');
+      const button = recordRowById(id)?.querySelector('.neo-record-details');
       if (button) button.focus({ preventScroll: true });
     }, 0);
   }
@@ -438,15 +457,12 @@
       state.confirming = null;
       render();
     },
-    commitDraft(title, folderId) {
+    commitDraft(title, folderId, focusIt = false) {
       const profileId = shownProfile();
       const res = model.addRecord(state.store, title, folderId, Date.now(), [], profileId ? [profileId] : []);
       state.draft = null;
       if (!res.ok) { setStatus(x('A record needs a title.'), 'error'); render(); return; }
-      state.openRows.add(res.record.id);
-      markChanged();
-      render();
-      hl.schedule(50);
+      revealCreatedRecord(res.record, focusIt);
     },
     cancelDraft() { state.draft = null; render(); },
     toggleRecord(id) {
@@ -843,14 +859,7 @@
         render();
         return false;
       }
-      state.openRows.add(res.record.id);
-      markChanged();
-      render();
-      hl.schedule(50);
-      setTimeout(() => {
-        const text = listEl.querySelector(`.neo-record[data-id="${CSS.escape(res.record.id)}"] .neo-record-text`);
-        if (text) text.focus({ preventScroll: true });
-      }, 0);
+      revealCreatedRecord(res.record, true);
       return true;
     }
   };
