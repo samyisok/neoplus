@@ -123,6 +123,10 @@ const group = async (name) => js(`(() => {
   const g = [...document.querySelectorAll('.neo-record-group')].find((g) => g.querySelector('.neo-record-folder-name')?.textContent === ${JSON.stringify(name)});
   return !!g;
 })()`);
+const groupTitles = (name) => js(`(() => {
+  const g = [...document.querySelectorAll('.neo-record-group')].find((g) => g.querySelector('.neo-record-folder-name')?.textContent === ${JSON.stringify(name)});
+  return g ? [...g.querySelectorAll('.neo-record-title')].map((b) => b.textContent) : [];
+})()`);
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -760,6 +764,128 @@ test('Create Record… in a folded Unsorted focuses a visible description', asyn
   assert.equal(s.active, true);
   assert.equal(s.visible, true);
   assert.equal(s.details, true);
+});
+
+
+/* ---------- modified ordering (adr-025) ---------- */
+
+test('a group lists records newest modified first and moves an edited record up', async () => {
+  await recordsTab();
+  await click('#neo-records-add-folder');
+  await tick(100);
+  await type('.neo-folder-input', 'Sort Folder');
+  await key('.neo-folder-input', 'Enter');
+  await tick(300);
+  const addHere = async (title, wait = 60) => {
+    await js(`(() => {
+      const g = [...document.querySelectorAll('.neo-record-group')].find((g) => g.querySelector('.neo-record-folder-name')?.textContent === 'Sort Folder');
+      g?.querySelector('.neo-record-folder-add')?.click();
+    })()`);
+    await tick(100);
+    await type('.neo-record-draft input', title);
+    await key('.neo-record-draft input', 'Enter');
+    await tick(wait);
+  };
+  await addHere('Alpha Sort');
+  await addHere('Mike Sort');
+  await addHere('Zulu Sort');
+  assert.deepEqual(await groupTitles('Sort Folder'), ['Zulu Sort', 'Mike Sort', 'Alpha Sort']);
+
+  await showDetails('Alpha Sort');
+  await js(`(${detailsRow('Alpha Sort')})?.querySelector('.neo-tag-add')?.click()`);
+  await tick(100);
+  await type('.neo-tag-input', 'SortTag');
+  await key('.neo-tag-input', 'Enter');
+  await tick(450);
+  assert.deepEqual(await groupTitles('Sort Folder'), ['Alpha Sort', 'Zulu Sort', 'Mike Sort']);
+});
+
+test('a new record is on top of its group and folder headings keep their order', async () => {
+  await recordsTab();
+  await click('#neo-records-add-folder');
+  await tick(100);
+  await type('.neo-folder-input', 'A Sort Folder');
+  await key('.neo-folder-input', 'Enter');
+  await tick(300);
+  await js(`(() => {
+    const g = [...document.querySelectorAll('.neo-record-group')].find((g) => g.querySelector('.neo-record-folder-name')?.textContent === 'Sort Folder');
+    g?.querySelector('.neo-record-folder-add')?.click();
+  })()`);
+  await tick(100);
+  await type('.neo-record-draft input', 'Whatever Sort');
+  await key('.neo-record-draft input', 'Enter');
+  await tick(400);
+  assert.deepEqual(await groupTitles('Sort Folder'), ['Whatever Sort', 'Alpha Sort', 'Zulu Sort', 'Mike Sort']);
+
+  const headings = await js(`[...document.querySelectorAll('.neo-record-folder-name')].map((b) => b.textContent)`);
+  assert.equal(headings[0], 'Unsorted');
+  const folders = headings.filter((h) => h !== 'Unsorted');
+  assert.deepEqual(folders, [...folders].sort((a, b) => a.localeCompare(b)));
+});
+
+test('the modified field is saved but never shown in the card', async () => {
+  await recordsTab();
+  await tick(900);
+  const disk = JSON.parse(fs.readFileSync(path.join(lib, 'records.json'), 'utf8'));
+  const rec = disk.records.find((r) => r.title === 'Alpha Sort' && !r.deletedAt);
+  assert.ok(rec && typeof rec.modifiedAt === 'number' && rec.modifiedAt > 0, 'modifiedAt is stored');
+  const evidence = await js(`(() => {
+    const r = ${detailsRow('Alpha Sort')};
+    const attrs = [...(r?.querySelectorAll('[title],[aria-label]') || [])].map((n) => [n.getAttribute('title') || '', n.getAttribute('aria-label') || '']);
+    return { text: r?.innerText || '', attrs, meta: r?.querySelector('.neo-record-meta')?.innerText || '' };
+  })()`);
+  assert.equal(evidence.text.includes(String(rec.modifiedAt)), false, 'the number is not rendered');
+  assert.equal(evidence.meta.includes('modified'), false);
+  const stampPattern = /\b(?:19|20)\d{2}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/i;
+  assert.equal(stampPattern.test(evidence.text), false, 'no formatted date in the card');
+  assert.equal(stampPattern.test(evidence.attrs.flat().join(' ')), false, 'no date in title or aria labels');
+
+  const before = rec.modifiedAt;
+  await js(`(${detailsRow('Alpha Sort')})?.querySelector('.neo-record-details')?.click()`);
+  await tick(100);
+  await type('#neo-records-search', 'Sort');
+  await tick(250);
+  await key('#neo-records-search', 'Escape');
+  await tick(900);
+  const after = JSON.parse(fs.readFileSync(path.join(lib, 'records.json'), 'utf8')).records.find((r) => r.title === 'Alpha Sort' && !r.deletedAt);
+  assert.equal(after.modifiedAt, before, 'opening Details and searching do not refresh the time');
+});
+
+
+test('search and a profile filter keep newest-modified order', async () => {
+  await recordsTab();
+  await click('#neo-records-add-profile');
+  await tick(100);
+  await type('.neo-profile-input', 'Sort Profile');
+  await key('.neo-profile-input', 'Enter');
+  await tick(300);
+  const addToProfile = async (title) => {
+    await showDetails(title);
+    await js(`(() => {
+      const row = ${detailsRow(title)};
+      const select = row?.querySelector('.neo-record-profile-select');
+      const opt = [...(select?.options || [])].find((o) => o.textContent === 'Sort Profile');
+      if (!opt) return false;
+      select.value = opt.value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    })()`);
+    await tick(350);
+  };
+  await addToProfile('Zulu Sort');
+  await addToProfile('Alpha Sort');
+  await tick(900);
+  const before = JSON.parse(fs.readFileSync(path.join(lib, 'records.json'), 'utf8')).records.find((r) => r.title === 'Alpha Sort' && !r.deletedAt).modifiedAt;
+  await selectProfile('Sort Profile');
+  assert.deepEqual(await groupTitles('Sort Folder'), ['Alpha Sort', 'Zulu Sort']);
+  await type('#neo-records-search', 'Sort');
+  await tick(250);
+  assert.deepEqual(await groupTitles('Sort Folder'), ['Alpha Sort', 'Zulu Sort']);
+  await key('#neo-records-search', 'Escape');
+  await tick(900);
+  const after = JSON.parse(fs.readFileSync(path.join(lib, 'records.json'), 'utf8')).records.find((r) => r.title === 'Alpha Sort' && !r.deletedAt).modifiedAt;
+  assert.equal(after, before, 'profile selection and search do not refresh the time');
+  await selectProfile('All Records');
 });
 
 /* ---------- profiles (adr-022) ---------- */

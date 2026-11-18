@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add Rephrase… for a selected phrase or paragraph: the local model writes one rewrite per profile, cards fill as they arrive, and choosing one replaces the selection as a single undoable edit. Settings gain tabs and an AI tab with the endpoint, model, key, and editable profiles. (`2026-10-31-adr-012-rephrase-local-llm`)
 
 ### Changed
+- List records newest-modified first inside each folder and **Unsorted**, backed by a hidden last-modified time; an existing library reorders on first open to each record's newest existing stamp. (`2026-11-18-adr-025-record-modified-sort`)
 - Put the caret in a new record's description after Enter, including folder **+** and **Create Record…**, and unfold a folded group so the description is visible; clicking away still saves without stealing focus. (`2026-11-18-adr-024-record-description-focus`)
 - Collapse a record's folder, profile, and tag controls behind a **Details** button so each expanded card shows its title and description first; a tag search opens the matching record's details automatically. (`2026-11-18-adr-023-record-metadata-toggle`)
 - Remove the one-time prompt to add a cover-art API key when a story passes 1,000 words; automatic painting for configured writers and the abstract shelf cover are unchanged. (`2026-11-15-adr-021-no-cover-prompt`)

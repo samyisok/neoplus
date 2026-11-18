@@ -65,6 +65,7 @@
       for (const folder of folders) groups.push({ id: folder.id, name: folder.name, records: [] });
       const byId = new Map(groups.map((g) => [g.id, g]));
       for (const rec of active) byId.get(model.folderOf(state.store, rec))?.records.push(rec);
+      for (const group of groups) group.records = model.sortByModified(group.records);
 
       if (state.pendingFolder && state.pendingFolder.kind === 'new') listEl.appendChild(folderNameInput('', actions, true));
       if (state.pendingFolder && state.pendingFolder.kind === 'rename') {
