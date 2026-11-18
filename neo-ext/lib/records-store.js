@@ -114,19 +114,43 @@
     if (title.length > MAX_TITLE || body.length > MAX_BODY) return null;
     const folderId = value.folderId === null || value.folderId === undefined ? null : cleanId(value.folderId);
     const tags = cleanTags(value.tags, now);
+    const profileLinks = profileRules.cleanMemberships(value.profiles, now);
+    const titleAt = stamp(value.titleAt, now);
+    const bodyAt = stamp(value.bodyAt, now);
+    const folderAt = stamp(value.folderAt, now);
+    const createdAt = stamp(value.createdAt, now);
+    let modifiedAt = Math.max(
+      stamp(value.modifiedAt, now),
+      titleAt,
+      bodyAt,
+      folderAt,
+      createdAt
+    );
+    for (const tag of tags) modifiedAt = Math.max(modifiedAt, Number(tag.at) || 0, Number(tag.removedAt) || 0);
+    for (const link of profileLinks) modifiedAt = Math.max(modifiedAt, Number(link.at) || 0, Number(link.removedAt) || 0);
     return {
       id,
       folderId: folderId || null,
       title,
-      titleAt: stamp(value.titleAt, now),
+      titleAt,
       body,
-      bodyAt: stamp(value.bodyAt, now),
-      folderAt: stamp(value.folderAt, now),
-      createdAt: stamp(value.createdAt, now),
+      bodyAt,
+      folderAt,
+      createdAt,
+      modifiedAt,
       tags,
-      profiles: profileRules.cleanMemberships(value.profiles, now),
+      profiles: profileLinks,
       deletedAt
     };
+  }
+
+  // The visible list orders each group newest-first; stored order stays title
+  // based for the other record scans.
+  function sortByModified(records) {
+    return [...(Array.isArray(records) ? records : [])].sort((a, b) =>
+      (Number(b.modifiedAt) || 0) - (Number(a.modifiedAt) || 0)
+      || String(a.title || '').localeCompare(String(b.title || ''))
+      || String(a.id || '').localeCompare(String(b.id || '')));
   }
 
   function sortStore(store) {
@@ -183,6 +207,7 @@
       bodyAt: now,
       folderAt: now,
       createdAt: now,
+      modifiedAt: now,
       tags: Array.isArray(tags) ? tags : [],
       profiles: profileRules.cleanMemberships(memberships, now),
       deletedAt: 0
@@ -237,6 +262,7 @@
         bodyAt: Math.max(Number(a.bodyAt) || 0, Number(b.bodyAt) || 0),
         folderAt: Math.max(Number(a.folderAt) || 0, Number(b.folderAt) || 0),
         createdAt: Math.min(Number(a.createdAt) || 0, Number(b.createdAt) || 0),
+        modifiedAt: Math.max(Number(a.modifiedAt) || 0, Number(b.modifiedAt) || 0),
         tags: mergeTags(a.tags, b.tags, now),
         profiles: profileRules.mergeMemberships(a.profiles, b.profiles, now),
         deletedAt: Math.max(deadA, deadB)
@@ -251,6 +277,7 @@
       bodyAt: Math.max(Number(a.bodyAt) || 0, Number(b.bodyAt) || 0),
       folderAt: Math.max(Number(a.folderAt) || 0, Number(b.folderAt) || 0),
       createdAt: Math.min(Number(a.createdAt) || 0, Number(b.createdAt) || 0),
+      modifiedAt: Math.max(Number(a.modifiedAt) || 0, Number(b.modifiedAt) || 0),
       tags: mergeTags(a.tags, b.tags, now),
       profiles: profileRules.mergeMemberships(a.profiles, b.profiles, now),
       deletedAt: 0
@@ -379,11 +406,13 @@
       existing.text = clean;
       existing.at = now;
       existing.removedAt = 0;
+      record.modifiedAt = now;
       return { ok: true };
     }
     if (active >= tagRules.MAX_TAGS) return { ok: false, reason: 'many' };
     record.tags.push({ text: clean, at: now, removedAt: 0 });
     record.tags.sort((a, b) => a.text.localeCompare(b.text));
+    record.modifiedAt = now;
     return { ok: true };
   }
 
@@ -395,6 +424,7 @@
     const tag = (record.tags || []).find((x) => !x.removedAt && tagRules.tagKey(x.text) === key);
     if (!tag) return { ok: false, reason: 'missing' };
     tag.removedAt = now;
+    record.modifiedAt = now;
     return { ok: true };
   }
 
@@ -441,8 +471,10 @@
     const clean = String(title || '').trim();
     if (!record) return { ok: false, reason: 'missing' };
     if (!clean || clean.length > MAX_TITLE) return { ok: false, reason: 'title' };
+    if (clean === record.title) return { ok: true };
     record.title = clean;
     record.titleAt = now;
+    record.modifiedAt = now;
     sortStore(store);
     return { ok: true };
   }
@@ -452,8 +484,10 @@
     const text = String(body === undefined || body === null ? '' : body);
     if (!record) return { ok: false, reason: 'missing' };
     if (text.length > MAX_BODY) return { ok: false, reason: 'body' };
+    if (text === record.body) return { ok: true };
     record.body = text;
     record.bodyAt = now;
+    record.modifiedAt = now;
     return { ok: true };
   }
 
@@ -461,8 +495,10 @@
     const record = findRecord(store, id);
     if (!record) return { ok: false, reason: 'missing' };
     const target = folderId && findFolder(store, folderId) ? folderId : null;
+    if ((record.folderId || null) === target) return { ok: true };
     record.folderId = target;
     record.folderAt = now;
+    record.modifiedAt = now;
     return { ok: true };
   }
 
@@ -528,6 +564,7 @@
       record.profiles.push({ id: profileId, at: now, removedAt: 0 });
       record.profiles.sort((a, b) => a.id.localeCompare(b.id));
     }
+    record.modifiedAt = now;
     return { ok: true };
   }
 
@@ -537,6 +574,7 @@
     const membership = (record.profiles || []).find((m) => m.id === profileId && !m.removedAt);
     if (!membership) return { ok: false, reason: 'missing' };
     membership.removedAt = now;
+    record.modifiedAt = now;
     return { ok: true };
   }
 
@@ -571,7 +609,11 @@
     if (!folder) return { ok: false, reason: 'missing' };
     folder.deletedAt = now;
     for (const record of store.records) {
-      if (record.folderId === id) { record.folderId = null; record.folderAt = now; }
+      if (record.folderId === id) {
+        record.folderId = null;
+        record.folderAt = now;
+        record.modifiedAt = now;
+      }
     }
     return { ok: true };
   }
@@ -580,7 +622,7 @@
     FORMAT, MAX_TITLE, MAX_BODY, MAX_FUTURE, MAX_ITEMS,
     empty, normalize, merge, newFolder, newRecord,
     activeFolders, activeRecords, activeTags, tagExists, recordsWithTag, storeTags, addTag, removeTag, findRecord, findFolder, folderOf,
-    activeProfiles, findProfile, recordProfiles, recordsInProfile,
+    activeProfiles, findProfile, recordProfiles, recordsInProfile, sortByModified,
     addProfile, renameProfile, deleteProfile, addProfileToRecord, removeProfileFromRecord,
     addRecord, deleteRecord, renameRecord, setBody, moveRecord,
     addFolder, renameFolder, deleteFolder,
