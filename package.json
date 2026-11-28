@@ -27,11 +27,11 @@
     "release": "node scripts/release.js",
     "bundle": "node scripts/bundle.js",
     "try": "node scripts/try.js",
-    "package": "npm run package:mac",
-    "package:mac": "electron-builder --mac",
-    "package:win": "electron-builder --win",
-    "package:linux": "electron-builder --linux",
-    "package:all": "electron-builder --mac --win --linux",
+    "package": "node scripts/package.js --mac",
+    "package:mac": "node scripts/package.js --mac",
+    "package:win": "node scripts/package.js --win",
+    "package:linux": "node scripts/package.js --linux",
+    "package:all": "node scripts/package.js --mac --win --linux",
     "check:version": "node neo-ext/check-version.js",
     "test:dictionary": "electron scripts/dictionary.e2e.js",
     "test:ai-dictionary": "electron scripts/ai-dictionary.e2e.js",
@@ -55,6 +55,7 @@
     },
     "mac": {
       "category": "public.app-category.productivity",
+      "artifactName": "${productName}-${env.NEO_FORK_VERSION}-${arch}.${ext}",
       "target": [
         {
           "target": "dmg",
@@ -94,6 +95,7 @@
       ]
     },
     "linux": {
+      "artifactName": "${productName}-${env.NEO_FORK_VERSION}-${arch}.${ext}",
       "target": [
         {
           "target": "AppImage",
@@ -116,10 +118,10 @@
     "nsis": {
       "oneClick": true,
       "deleteAppDataOnUninstall": false,
-      "artifactName": "${productName}-Setup-${version}.${ext}"
+      "artifactName": "${productName}-Setup-${env.NEO_FORK_VERSION}.${ext}"
     },
     "portable": {
-      "artifactName": "${productName}-${version}-portable.${ext}"
+      "artifactName": "${productName}-${env.NEO_FORK_VERSION}-portable.${ext}"
     },
     "asarUnpack": [
       "node_modules/dictionary-ro/**",

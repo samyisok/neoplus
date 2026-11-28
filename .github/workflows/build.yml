@@ -43,7 +43,7 @@ jobs:
         with:
           node-version: 20
       - run: npm install
-      - run: npx electron-builder --win --publish never
+      - run: node scripts/package.js --win --publish never
       # The updater downloads the file latest.yml names. GitHub turns spaces
       # in uploaded names into dots, so a name with a space is one the
       # updater can never find (Windows updates failed this way through 1.2.4).
@@ -132,13 +132,13 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           CSC_IDENTITY_AUTO_DISCOVERY: ${{ steps.cert.outputs.signed }}
-        run: npx electron-builder --mac --publish never
+        run: node scripts/package.js --mac --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: mac-build
           path: |
             dist/*.dmg
-            dist/*-mac.zip
+            dist/*.zip
             dist/latest-mac.yml
             dist/*.blockmap
       # sequential uploads via the gh CLI: --clobber replaces duplicates, so
@@ -160,7 +160,7 @@ jobs:
         with:
           node-version: 20
       - run: npm install
-      - run: npx electron-builder --linux --publish never
+      - run: node scripts/package.js --linux --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: linux-build
