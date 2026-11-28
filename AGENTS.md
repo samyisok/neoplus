@@ -34,6 +34,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before adding a feature. The product is 
 | `locales/<code>.json` | One language. Regional files (`fr-CA.json`) hold only the strings that differ |
 | `pocket/` | Capacitor shell. It does not contain its own editor |
 | `print/` | Vendored Paged.js and hyphenation patterns for paperback PDFs |
+| `neo-ext/` | The fork's own features and their main-process code; the seams in the files above only call into it |
 
 The window's files, in load order: `core` (state, helpers, the library), `shelf` (bookshelf, bound shelves), `editor` (open, render), `typing`, `paragraphs` (poetry, flush), `litrpg`, `typing-rules` (scene breaks, the opening line, paste, emphasis, capitals, quotes, dashes), `vim`, `screenplay`, `footnotes` (and placeholders, stickies), `nav` (and notes pages), `tabs` (and the structured outline), `cards`, `saving` (counters, saving, snapshots, refresh), `undo` (and read aloud), `find` (and import), `spellcheck` (and typewriter, focus, goals, cover art settings), `menu`, `options` (features and the Options window), `export` (and manuscript format), `print` (paperback, the export builders), `startup` (safety net, fonts, accessibility, launch). Inside each, section banners look like `/*  SAVING  */`.
 
@@ -266,7 +267,7 @@ Hugh pushes and releases himself and isn't a git user. Hand him work as a git bu
 
 ## This checkout: fork and Linux install
 
-- `origin` is `samyisok/neoplus`, a fork. Upstream is `hughhowey/neo`; HEAD normally equals upstream `main`. Compare before branching: `git fetch https://github.com/hughhowey/neo main:refs/tmp/upstream && git rev-list --left-right --count refs/tmp/upstream...HEAD`. Never push to upstream or rewrite its history.
+- `origin` is `samyisok/neoplus`, a fork. Upstream is `hughhowey/neo`, read-only. `main` is upstream history plus the fork's seams and `neo-ext/`; ADR-028 merged 2.0.0 onto the real upstream base, so the merge base is upstream's latest release, not a rewritten copy. Compare before branching: `git fetch https://github.com/hughhowey/neo main:refs/tmp/upstream && git rev-list --left-right --count refs/tmp/upstream...HEAD`. Never push to upstream or rewrite its history.
 - Installed for this user as an unpacked AppImage at `~/.local/opt/neo` (`AppRun`) plus `~/.local/share/applications/neo.desktop` (app id `neo`, matches the window's Wayland app id).
 - Fedora here has no `fuse-libs` and no passwordless sudo, so `dist/NEO-*.AppImage` cannot be run directly. `~/.local/bin/neo-reinstall [repo]` builds, stops NEO, re-extracts the x64 AppImage over `~/.local/opt/neo`, and rewrites the entry and icon; use it after every feature change. Never hand-edit the installed copy.
 - The extracted install has no `APPIMAGE` env, so `electron-updater` stays idle; upgrades happen only through that script.
@@ -338,9 +339,9 @@ Every fork feature lives in `neo-ext/`. Upstream files get at most a one-line se
 
 ### Branches
 
-- `main` mirrors `hughhowey/neo`; never commit fork work there.
-- `fork` = upstream + seams + `neo-ext/`; one branch per feature off `fork`, merged back into `fork`.
-- `git remote add upstream https://github.com/hughhowey/neo` once. Sync: `git fetch upstream main && git switch fork && git merge upstream/main`. Conflicts should only touch seam lines and the end of this file. Then `node neo-ext/check-seams.js`, `npm run lint`, `npm test`, `~/.local/bin/neo-reinstall`.
+- `main` carries the fork: upstream history plus the seam lines and `neo-ext/`; upstream itself is never written to.
+- One branch per feature off `main`, merged back into `main`.
+- `git remote add upstream https://github.com/hughhowey/neo` once. Sync: `git fetch upstream main && git switch main && git merge upstream/main`. Conflicts should only touch seam lines and the end of this file. Then `node neo-ext/check-seams.js`, `npm run lint` on the fork's files, `npm test`, and `~/.local/bin/neo-reinstall`.
 
 ### Versioning: upstream number, fork number
 
