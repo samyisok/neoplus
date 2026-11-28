@@ -9,6 +9,7 @@
 (function () {
   const POS = { noun: 'Noun', verb: 'Verb', adjective: 'Adjective', adverb: 'Adverb' };
   const reasons = (typeof window !== 'undefined' && window.NeoRephraseReasons) || null;
+  const formsFactory = typeof window !== 'undefined' ? window.NeoAiDictionaryForms : null;
 
   const x = (s, vars) => {
     const dict = (typeof window !== 'undefined' && window.NeoExtLocale) || {};
@@ -39,10 +40,7 @@
   let shownCandidates = [];
   let selectedWord = '';
   let onFormsCb = null;
-  let formsCache = new Map();
   let formsHost = null;
-  let formsKeyOnScreen = '';
-  let formsHeld = null;
 
   function otherModalOpen() {
     return !!document.querySelector('.modal-backdrop:not([hidden])');
@@ -62,9 +60,7 @@
     openEl = null;
     content = null;
     formsHost = null;
-    formsKeyOnScreen = '';
-    formsHeld = null;
-    formsCache = new Map();
+    if (formsView) formsView.reset();
     if (onKey) document.removeEventListener('keydown', onKey, true);
     onKey = null;
     try { el.remove(); } catch { /* gone */ }
@@ -113,8 +109,7 @@
     if (closed || !content) return;
     content.textContent = '';
     formsHost = null;
-    formsKeyOnScreen = '';
-    formsHeld = null;
+    if (formsView) formsView.clear();
     const line = h('p', 'neo-ext-aidict-loading', x('Looking up “{word}”…', { word: lineWord() }));
     line.setAttribute('role', 'status');
     line.tabIndex = -1;
@@ -151,94 +146,7 @@
     try { line.focus({ preventScroll: true }); } catch { /* focus */ }
   }
 
-  function formsKey(word, pos) {
-    const list = [...new Set((Array.isArray(pos) ? pos : []).filter(Boolean)
-      .map((item) => String(item).toLowerCase()))].sort();
-    return String(word || '').toLowerCase() + '|' + list.join(',');
-  }
-
-  function formsPosition(candidate) {
-    const seen = new Set();
-    const out = [];
-    for (const sense of Array.isArray(candidate.senses) ? candidate.senses : []) {
-      if (!sense || !sense.pos || seen.has(sense.pos)) continue;
-      seen.add(sense.pos);
-      out.push(sense.pos);
-    }
-    return out;
-  }
-
-  function baseLabel(pos) {
-    if (pos.length > 1) return 'base';
-    if (pos[0] === 'noun') return 'singular';
-    if (pos[0] === 'adjective' || pos[0] === 'adverb') return 'positive';
-    return 'base';
-  }
-
-  function formsPayload(candidate, pos) {
-    const sense = Array.isArray(candidate.senses) ? candidate.senses[0] : null;
-    return {
-      word: candidate.word,
-      pos,
-      definition: sense && typeof sense.definition === 'string' ? sense.definition : '',
-      key: formsKey(candidate.word, pos)
-    };
-  }
-
-  function formRow(form) {
-    const row = h('div', 'neo-ext-aidict-form');
-    row.appendChild(h('span', 'neo-ext-aidict-form-word', form.word));
-    if (form.label) row.appendChild(h('span', 'neo-ext-aidict-form-label', x(form.label)));
-    if (typeof form.example === 'string' && form.example.trim()) {
-      row.appendChild(h('p', 'neo-ext-aidict-form-ex', `“${form.example}”`));
-    }
-    return row;
-  }
-
-  function paintForms(candidate, pos) {
-    if (!formsHost) return;
-    const key = formsKey(candidate.word, pos);
-    formsKeyOnScreen = key;
-    formsHeld = { candidate, pos };
-    formsHost.textContent = '';
-    formsHost.appendChild(h('h4', 'neo-ext-aidict-forms-title', x('Forms')));
-    const value = formsCache.get(key);
-    if (!value) {
-      formsHost.appendChild(h('p', 'neo-ext-aidict-forms-status', x('Looking up the forms…')));
-      return;
-    }
-    if (!value.ok) {
-      formsHost.appendChild(h('p', 'neo-ext-aidict-forms-status is-error', x('The forms could not be loaded.')));
-      const retry = h('button', 'neo-ext-aidict-forms-retry', x('Try again'));
-      retry.type = 'button';
-      retry.addEventListener('click', () => {
-        if (closed || formsKeyOnScreen !== key) return;
-        formsCache.delete(key);
-        paintForms(candidate, pos);
-        if (typeof onFormsCb === 'function') onFormsCb(formsPayload(candidate, pos));
-      });
-      formsHost.appendChild(retry);
-      if (!focusables.includes(retry)) focusables.push(retry);
-      return;
-    }
-    const spelling = String(candidate.word || '').toLowerCase();
-    const mine = value.forms.find((form) => String(form.word || '').toLowerCase() === spelling) || null;
-    const base = { word: candidate.word, label: baseLabel(pos) };
-    if (mine && mine.example) base.example = mine.example;
-    formsHost.appendChild(formRow(base));
-    const others = value.forms.filter((form) => String(form.word || '').toLowerCase() !== spelling);
-    for (const form of others) formsHost.appendChild(formRow(form));
-    if (!others.length) {
-      formsHost.appendChild(h('p', 'neo-ext-aidict-forms-status', x('No other forms were found.')));
-    }
-  }
-
-  function setForms(key, value) {
-    if (closed || !formsHost) return;
-    formsCache.set(key, value);
-    if (key !== formsKeyOnScreen || !formsHeld) return;
-    paintForms(formsHeld.candidate, formsHeld.pos);
-  }
+  const formsView = formsFactory ? formsFactory.create({ x, h }) : null;
 
   function posTitle(pos) {
     return Object.hasOwn(POS, pos) ? x(POS[pos]) : String(pos || '');
@@ -254,8 +162,6 @@
     if (closed || !content) return;
     content.textContent = '';
     formsHost = null;
-    formsKeyOnScreen = '';
-    formsHeld = null;
     focusables = [];
     if (total > 1) {
       const back = h('button', 'neo-ext-aidict-back', x('All words'));
@@ -293,12 +199,11 @@
       }
       content.appendChild(section);
     }
-    const pos = formsPosition(candidate);
+    const pos = formsView ? formsView.positions(candidate) : [];
     formsHost = h('section', 'neo-ext-aidict-forms');
     content.appendChild(formsHost);
-    paintForms(candidate, pos);
-    if (!formsCache.has(formsKey(candidate.word, pos)) && typeof onFormsCb === 'function') {
-      onFormsCb(formsPayload(candidate, pos));
+    if (formsView) {
+      formsView.start({ host: formsHost, candidate, pos, focusables, onAsk: onFormsCb });
     }
 
     // With a list behind it, the entry word is announced first; Back stays in
@@ -311,8 +216,7 @@
     if (closed || !content) return;
     content.textContent = '';
     formsHost = null;
-    formsKeyOnScreen = '';
-    formsHeld = null;
+    if (formsView) formsView.clear();
     const hint = h('p', 'neo-ext-aidict-hint', x('Closest words'));
     content.appendChild(hint);
     const list = h('div', 'neo-ext-aidict-list');
@@ -354,10 +258,8 @@
     onCloseCb = typeof onClose === 'function' ? onClose : null;
     onRetryCb = typeof onRetry === 'function' ? onRetry : null;
     onFormsCb = typeof onForms === 'function' ? onForms : null;
-    formsCache = new Map();
     formsHost = null;
-    formsKeyOnScreen = '';
-    formsHeld = null;
+    if (formsView) formsView.reset();
     closed = false;
     selectedWord = chosen;
     focusables = [];
@@ -406,8 +308,8 @@
         setFailure(reasons && reasons.reasonText ? reasons.reasonText('noclose', x) : x('No close word was found.'), { retry: true });
       },
       setResult,
-      setForms,
-      formsKey,
+      setForms: (key, value) => { if (formsView) formsView.set(key, value); },
+      formsKey: (word, pos) => (formsView ? formsView.key(word, pos) : ''),
       close
     };
     setLoading();
