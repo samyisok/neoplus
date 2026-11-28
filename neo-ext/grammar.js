@@ -12,17 +12,35 @@
   const check = window.NeoRephraseCheck;
   const api = window.NeoExtApi;
   const board = window.NeoGrammarBoard;
-  if (!issues || !rules || !check || !api || !board) return;
+  const sessionFactory = window.NeoGrammarSession;
+  const viewFactory = window.NeoGrammarView;
+  if (!issues || !rules || !check || !api || !board || !sessionFactory || !viewFactory) return;
   const { element, buildModel, renderBoard, drawLines } = board;
 
   const reasons = window.NeoRephraseReasons;
   const bridge = () => window.NeoForkNative || null;
   const x = (s, vars) => (window.NeoExt && typeof window.NeoExt.x === 'function' ? window.NeoExt.x(s, vars) : s);
-  const MAX_CORRECTED = issues.MAX_CORRECTED;
 
   let last = null;
   let win = null;
   let opening = false;
+  let sessionApi = null;
+  const viewApi = viewFactory.create({
+    element, buildModel, renderBoard, drawLines, x,
+    getWin: () => win, close, replace,
+    suggestStyle: (...args) => sessionApi.suggestStyle(...args),
+    runGrammar: (...args) => sessionApi.runGrammar(...args)
+  });
+  sessionApi = sessionFactory.create({
+    bridge, x, more, issues, reasonText, getWin: () => win,
+    setLoading: viewApi.setLoading,
+    setFailure: viewApi.setFailure,
+    renderBoardView: viewApi.renderBoardView,
+    close,
+    maxCorrected: issues.MAX_CORRECTED
+  });
+  const { setLoading, setFailure } = viewApi;
+  const { runGrammar } = sessionApi;
 
   function toast(message) {
     try { if (window.NeoExt && window.NeoExt.toast) return window.NeoExt.toast(message); } catch { /* no toast */ }
@@ -93,216 +111,6 @@
         : (api && api.currentChapter && api.chapterBody ? api.chapterBody(api.currentChapter()) : null);
       if (body) body.focus({ preventScroll: true });
     } catch { /* the page moved on */ }
-  }
-
-  function setLoading(current) {
-    current.content.textContent = '';
-    current.content.setAttribute('aria-busy', 'true');
-    const line = element(document, 'p', 'neo-grammar-loading', x('Checking the text…'));
-    line.setAttribute('role', 'status');
-    line.tabIndex = -1;
-    current.content.append(line);
-    try { line.focus({ preventScroll: true }); } catch { /* focus */ }
-  }
-
-  function setFailure(current, message) {
-    if (!win || win !== current || current.closed) return;
-    current.content.textContent = '';
-    current.content.setAttribute('aria-busy', 'false');
-    const line = element(document, 'p', 'neo-grammar-failure', message);
-    line.setAttribute('role', 'alert');
-    const retry = element(document, 'button', 'neo-grammar-retry', x('Try again'));
-    retry.type = 'button';
-    retry.addEventListener('click', () => {
-      if (current.closed) return;
-      current.styleRetried = false;
-      current.sessionRestarted = false;
-      runGrammar(current, false).catch(() => {});
-    });
-    current.content.append(line, retry);
-    retry.focus({ preventScroll: true });
-  }
-
-  function fitBoard(view) {
-    try {
-      const width = view.body.offsetWidth;
-      view.element.classList.toggle('neo-grammar-narrow', width > 0 && width < 560);
-    } catch { /* decoration */ }
-  }
-
-  function renderBoardView(current) {
-    if (current.onResize) { try { window.removeEventListener('resize', current.onResize); } catch { /* gone */ } }
-    if (current.onScroll) { try { current.view.body.removeEventListener('scroll', current.onScroll); } catch { /* gone */ } }
-    if (current.observer) { try { current.observer.disconnect(); } catch { /* gone */ } current.observer = null; }
-    const model = buildModel(current.entry, current.parsed, current.style, current.styleNotice);
-    const view = renderBoard(document, model);
-    current.model = model;
-    current.view = view;
-    current.content.textContent = '';
-    current.content.setAttribute('aria-busy', 'false');
-    current.content.append(view.element);
-    view.style.addEventListener('click', () => {
-      suggestStyle(current).catch(() => {
-        if (current.closed || win !== current) return;
-        current.styleBusy = false;
-        current.styleNotice = x('The style pass could not be read.');
-        try { renderBoardView(current); } catch { /* gone */ }
-      });
-    });
-    view.close.addEventListener('click', () => close(current));
-    view.replace.addEventListener('click', () => replace(current));
-    current.onScroll = () => drawLines(view);
-    current.onResize = () => { fitBoard(view); drawLines(view); };
-    try { view.body.addEventListener('scroll', current.onScroll); } catch { /* decoration */ }
-    try { window.addEventListener('resize', current.onResize); } catch { /* decoration */ }
-    if (typeof ResizeObserver === 'function') {
-      current.observer = new ResizeObserver(() => { fitBoard(view); drawLines(view); });
-      try { current.observer.observe(view.element); } catch { /* decoration */ }
-    }
-    fitBoard(view);
-    drawLines(view);
-    setTimeout(() => {
-      if (current.closed || current.view !== view) return;
-      fitBoard(view);
-      drawLines(view);
-    }, 0);
-    try { (view.replace.disabled ? view.close : view.replace).focus({ preventScroll: true }); } catch { /* focus */ }
-  }
-
-  async function startSession(current) {
-    try {
-      const previous = current.session;
-      const started = await bridge().grammarStart();
-      if (!started || !started.ok) return false;
-      if (current.closed || win !== current) {
-        try { bridge().grammarEnd({ session: started.session }); } catch { /* gone */ }
-        return false;
-      }
-      current.session = started.session;
-      if (previous && previous !== current.session) {
-        try { bridge().grammarEnd({ session: previous }); } catch { /* gone */ }
-      }
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  async function sendGrammar(current) {
-    try {
-      return await bridge().grammarRun({
-        session: current.session,
-        text: current.entry.text,
-        before: current.entry.before,
-        after: current.entry.after
-      });
-    } catch (err) {
-      return { ok: false, reason: String((err && err.message) || err) };
-    }
-  }
-
-  async function runGrammar(current, isRetry) {
-    if (!win || win !== current || current.closed) return;
-    if (!more()) { close(current); return; }
-    if (!isRetry) setLoading(current);
-    let raw = await sendGrammar(current);
-    if (current.closed) return;
-    if (raw && raw.reason === 'session' && !current.sessionRestarted) {
-      current.sessionRestarted = true;
-      if (await startSession(current)) raw = await sendGrammar(current);
-    }
-    if (current.closed) return;
-    if (!raw || !raw.ok) {
-      if (raw && raw.reason === 'empty' && !isRetry) { await runGrammar(current, true); return; }
-      setFailure(current, raw && raw.reason === 'empty' ? x('The answer could not be read.') : reasonText(raw && raw.reason));
-      return;
-    }
-    // The before/after paragraphs travel as context only; an issue the model
-    // reports inside them is dropped here rather than shown as not applied.
-    const parsed = issues.parse(raw.text, current.entry.text, {
-      before: current.entry.before,
-      after: current.entry.after
-    });
-    if (parsed.retry && !isRetry) { await runGrammar(current, true); return; }
-    if (parsed.status === 'unreadable') { setFailure(current, x('The answer could not be read.')); return; }
-    current.parsed = parsed;
-    renderBoardView(current);
-  }
-
-  async function sendStyle(current) {
-    try {
-      return await bridge().grammarStyle({
-        session: current.session,
-        text: current.entry.text,
-        corrected: current.model.corrected,
-        before: current.entry.before,
-        after: current.entry.after
-      });
-    } catch (err) {
-      return { ok: false, reason: String((err && err.message) || err) };
-    }
-  }
-
-  async function suggestStyle(current, fromRetry) {
-    if (!win || win !== current || current.closed || current.styleBusy) return;
-    if (!more()) { close(current); return; }
-    if (!fromRetry) {
-      current.sessionRestarted = false;
-      current.styleRetried = false;
-    }
-    const model = current.model;
-    if (!model || model.blank) return;
-    if (model.corrected.length > MAX_CORRECTED) {
-      current.styleNotice = x('The corrected text is too long to review for style.');
-      renderBoardView(current);
-      return;
-    }
-    current.styleBusy = true;
-    current.styleNotice = '';
-    if (current.view) {
-      current.view.style.textContent = x('Suggest style');
-      current.view.style.disabled = true;
-      if (current.view.spinner) current.view.spinner.hidden = false;
-    }
-    let raw = await sendStyle(current);
-    if (current.closed) return;
-    if (raw && raw.reason === 'session' && !current.sessionRestarted) {
-      current.sessionRestarted = true;
-      if (await startSession(current)) raw = await sendStyle(current);
-    }
-    if (current.closed) return;
-    if (!raw || !raw.ok) {
-      current.styleBusy = false;
-      current.styleEmpty = false;
-      if (raw && raw.reason === 'empty' && !current.styleRetried) {
-        current.styleRetried = true;
-        return suggestStyle(current, true);
-      }
-      current.styleNotice = raw && raw.reason === 'empty'
-        ? x('The style pass could not be read.')
-        : reasonText(raw && raw.reason);
-      renderBoardView(current);
-      return;
-    }
-    const parsed = issues.parseStyle(raw.text);
-    if (parsed.retry && !current.styleRetried) {
-      current.styleRetried = true;
-      current.styleBusy = false;
-      return suggestStyle(current, true);
-    }
-    current.styleBusy = false;
-    if (parsed.status === 'unreadable') {
-      current.styleNotice = x('The style pass could not be read.');
-      renderBoardView(current);
-      return;
-    }
-    current.style = parsed.status === 'suggestions' ? parsed.suggestions : [];
-    const kept = current.style.length
-      ? issues.filterStyle(current.style, current.entry.text, current.parsed.issues)
-      : [];
-    current.styleEmpty = kept.length === 0;
-    current.styleNotice = current.styleEmpty ? x('Nothing to suggest.') : '';
-    renderBoardView(current);
   }
 
   function replace(current) {

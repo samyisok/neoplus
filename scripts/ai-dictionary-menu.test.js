@@ -134,7 +134,7 @@ function renderer({ selection = 'recieve', more = true, language = 'en-US', edit
   };
   context.window = context;
   vm.createContext(context);
-  for (const name of ['word-context.js', 'ai-dictionary.js']) vm.runInContext(read(name), context);
+  for (const name of ['word-context-hooks.js', 'word-context.js', 'ai-dictionary.js']) vm.runInContext(read(name), context);
   return {
     calls,
     toasts,

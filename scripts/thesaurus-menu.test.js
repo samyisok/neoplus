@@ -175,6 +175,7 @@ test('renderer: the Look Up seam appends one item and spends the stored word', a
   context.window = context;
   context.getSelection = () => ({ rangeCount: 0, isCollapsed: true, toString: () => '' });
   vm.createContext(context);
+  vm.runInContext(read('word-context-hooks.js'), context);
   vm.runInContext(read('word-context.js'), context);
   vm.runInContext(read('thesaurus.js'), context);
   await new Promise((resolve) => setImmediate(resolve));
@@ -274,6 +275,7 @@ test('renderer: a dismissed Look Up does not replace the same word in an old cha
   context.window = context;
   context.getSelection = () => selection;
   vm.createContext(context);
+  vm.runInContext(read('word-context-hooks.js'), context);
   vm.runInContext(read('word-context.js'), context);
   vm.runInContext(read('thesaurus.js'), context);
   await new Promise((resolve) => setImmediate(resolve));
@@ -382,6 +384,7 @@ async function thesaurusHarness(options) {
   context.window = context;
   context.getSelection = () => selection;
   vm.createContext(context);
+  vm.runInContext(read('word-context-hooks.js'), context);
   vm.runInContext(read('word-context.js'), context);
   vm.runInContext(read('thesaurus.js'), context);
   if (opts.realRecorder) vm.runInContext(read('history-record.js'), context);

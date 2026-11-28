@@ -183,6 +183,13 @@
   }
 
   // A book is open on the page. The pane asks before it shows a tag control.
+  // The renderer's translator lives in app.js; boot asks here instead of
+  // reaching for the global by name.
+  function translate(s, vars) {
+    try { if (typeof t === 'function') return t(s, vars); } catch { /* English below */ }
+    return s;
+  }
+
   function hasBook() {
     try { return typeof book !== 'undefined' && !!book; } catch { return false; }
   }
@@ -395,5 +402,5 @@
     return setUiLook({ uiText: value });
   }
 
-  window.NeoExtApi = { flushAndConfirm, pending, spellLanguage, hasBook, isPocket, currentTabName, onManuscriptTab, pinSidePane, bookId, currentChapter, chapterOrder, chapterTitle, chapterText, sectionNotes, sectionFor, cardTexts, revealPhrase, phraseLocatable, unreadChapters, chapterBody, chaptersRoot, editorView, paperScroll, paragraphNodes, chapterNameOf, chapterSnapshot, moreFeatures, lookUpMenu, lookUpChoice, openFind, dictionaryStatus, uiZoom, snapUiZoom, stepUiZoom, setUiZoom, uiText, snapUiText, stepUiText, setUiText, setUiLook };
+  window.NeoExtApi = { flushAndConfirm, pending, spellLanguage, translate, hasBook, isPocket, currentTabName, onManuscriptTab, pinSidePane, bookId, currentChapter, chapterOrder, chapterTitle, chapterText, sectionNotes, sectionFor, cardTexts, revealPhrase, phraseLocatable, unreadChapters, chapterBody, chaptersRoot, editorView, paperScroll, paragraphNodes, chapterNameOf, chapterSnapshot, moreFeatures, lookUpMenu, lookUpChoice, openFind, dictionaryStatus, uiZoom, snapUiZoom, stepUiZoom, setUiZoom, uiText, snapUiText, stepUiText, setUiText, setUiLook };
 })();

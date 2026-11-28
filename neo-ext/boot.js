@@ -13,8 +13,9 @@
     if (text !== s) {
       return vars ? String(text).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : text;
     }
-    if (typeof t === 'function') {
-      try { return t(s, vars); } catch { /* English below */ }
+    const api = typeof window !== 'undefined' ? window.NeoExtApi : null;
+    if (api && typeof api.translate === 'function') {
+      try { return api.translate(s, vars); } catch { /* English below */ }
     }
     return vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s;
   };
@@ -51,12 +52,13 @@
 
   async function backupBook() {
     const bridge = window.NeoForkNative;
-    if (typeof book === 'undefined' || !book) { toast(x('Open a book first')); return; }
+    const api = window.NeoExtApi;
+    if (!api || typeof api.hasBook !== 'function' || !api.hasBook()) { toast(x('Open a book first')); return; }
     if (!bridge) { toast(x('This build has no backup support')); return; }
-    const settled = await window.NeoExtApi.flushAndConfirm();
+    const settled = await api.flushAndConfirm();
     if (!settled) { toast(x('NEO could not finish saving. Try again in a moment.'), { ms: 7000 }); return; }
     let res = null;
-    try { res = await bridge.backupBook(book.id); } catch (err) { res = { ok: false, error: String(err && err.message || err) }; }
+    try { res = await bridge.backupBook(api.bookId()); } catch (err) { res = { ok: false, error: String(err && err.message || err) }; }
     if (!res || !res.ok) {
       toast(x('Backup failed: {reason}', { reason: (res && res.error) || x('unknown error') }), { ms: 9000 });
       return;

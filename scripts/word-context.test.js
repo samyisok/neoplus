@@ -13,6 +13,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const CODE = fs.readFileSync(path.join(__dirname, '..', 'neo-ext', 'word-context.js'), 'utf8');
+const HOOKS = fs.readFileSync(path.join(__dirname, '..', 'neo-ext', 'word-context-hooks.js'), 'utf8');
 const forms = require('../neo-ext/lib/word-forms.js');
 
 function load({ more = true, language = 'en-US', editable = true, selection = '', text = 'batch' } = {}) {
@@ -62,6 +63,7 @@ function load({ more = true, language = 'en-US', editable = true, selection = ''
     getRangeAt: () => range
   });
   vm.createContext(context);
+  vm.runInContext(HOOKS, context);
   vm.runInContext(CODE, context);
   return {
     calls,

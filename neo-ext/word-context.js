@@ -13,7 +13,8 @@
 
 (function () {
   const forms = window.NeoWordForms || null;
-  if (!forms) return;
+  const hooksFactory = window.NeoWordContextHooks;
+  if (!forms || !hooksFactory) return;
   const tagRules = window.NeoRecordTags || null;
 
   const EDITOR = '.chapter-body, #aux-editor, .fn-text';
@@ -24,26 +25,13 @@
 
   let pending = null;
   let stored = false;
-  let phraseStored = false;
-  let lastAnchor = null;
-  let lastPhrase = '';
+  const hooks = hooksFactory.create({ bridge, moreAllowed, maxPhrase: MAX_PHRASE });
 
   function storeWord(word) {
     const api = bridge();
     if (!api || typeof api.setContextWord !== 'function') return;
     stored = true;
     api.setContextWord(word);
-  }
-
-  // The word clear is the common case and is fire-and-forget, so a right-click
-  // on the shelf never waits on the main process. The phrase clear is
-  // synchronous on purpose: it runs in the same turn as the set below it, so
-  // the menu being built can never read a phrase the writer did not select.
-  function clearPhrase() {
-    const api = bridge();
-    if (!api || !phraseStored) return;
-    phraseStored = false;
-    if (typeof api.clearContextPhrase === 'function') api.clearContextPhrase();
   }
 
   function clearWord() {
@@ -68,66 +56,6 @@
 
   function menuAllowed() {
     return moreAllowed() && languageIsEnglish();
-  }
-
-  function recordsReady() {
-    return !!(window.NeoRecords && typeof window.NeoRecords.tagReady === 'function' && window.NeoRecords.tagReady());
-  }
-
-  function hasTag(text) {
-    if (!recordsReady()) return false;
-    try { return !!(window.NeoRecords && typeof window.NeoRecords.tagExists === 'function' && window.NeoRecords.tagExists(text)); } catch { return false; }
-  }
-
-  function inventoryReady() {
-    try { return !!(window.NeoInventory && typeof window.NeoInventory.canRecord === 'function' && window.NeoInventory.canRecord()); } catch { return false; }
-  }
-
-  // What the selection was: the phrase, the paragraph it stays inside, and the
-  // range. Each feature asks its own provider for what it needs; records needs
-  // its tag index, Inventory its anchor, and neither disables the other.
-  function selectionContext(event) {
-    if (!moreAllowed()) return null;
-    const body = event.target && event.target.closest && event.target.closest('.chapter-body');
-    if (!body || !body.isContentEditable) return null;
-    const selection = window.getSelection();
-    if (!selection || !selection.rangeCount || selection.isCollapsed) return null;
-    const text = selection.toString().replace(/\s+/g, ' ').trim();
-    if (!text || text.length > MAX_PHRASE || /[\r\n]/.test(selection.toString())) return null;
-    try {
-      const range = selection.getRangeAt(0);
-      const element = (node) => (node && node.nodeType === Node.TEXT_NODE ? node.parentElement : node);
-      const start = element(range.startContainer)?.closest('p, li, h1, h2, h3, h4, h5, h6');
-      const end = element(range.endContainer)?.closest('p, li, h1, h2, h3, h4, h5, h6');
-      if (!start || start !== end) return null;
-      return { phrase: text, body, paragraphEl: start, range };
-    } catch { return null; }
-  }
-
-  function anchorFor(context) {
-    try {
-      if (!context || !window.NeoInventory || typeof window.NeoInventory.selectionAnchor !== 'function') return null;
-      return window.NeoInventory.selectionAnchor(context);
-    } catch { return null; }
-  }
-
-  function storePhrase(context, rephrase, grammar) {
-    const api = bridge();
-    if (!api || typeof api.setContextPhrase !== 'function') return;
-    const anchor = anchorFor(context);
-    lastAnchor = anchor;
-    lastPhrase = context ? context.phrase : '';
-    // A placeholder paragraph has no anchor, so Inventory has nothing to offer.
-    api.setContextPhrase(
-      context ? context.phrase : '',
-      context ? hasTag(context.phrase) : false,
-      anchor,
-      !!anchor && inventoryReady(),
-      !!context && recordsReady(),
-      !!rephrase,
-      !!grammar
-    );
-    phraseStored = true;
   }
 
   // The full selection for Rephrase: no 120-character phrase rule, but it must
@@ -211,23 +139,14 @@
   function onContextMenu(event) {
     try {
       pending = null;
-      clearPhrase();
+      hooks.clearPhrase();
       try { if (window.NeoAiDictionary && window.NeoAiDictionary.clear) window.NeoAiDictionary.clear(); } catch { /* the page moved on */ }
       const api = bridge();
       if (!api || typeof api.setContextWord !== 'function') return;
       const full = selectionFull(event);
-      let rephrase = false;
-      try {
-        rephrase = !!(window.NeoRephrase && window.NeoRephrase.capture
-          ? window.NeoRephrase.capture(full) : false);
-      } catch { rephrase = false; }
-      let grammar = false;
-      try {
-        grammar = !!(window.NeoGrammar && window.NeoGrammar.capture
-          ? window.NeoGrammar.capture(full) : false);
-      } catch { grammar = false; }
-      const context = selectionContext(event);
-      if (context || rephrase || grammar) storePhrase(context, rephrase, grammar);
+      const captured = hooks.captureFeatures(full);
+      const context = hooks.selectionContext(event);
+      if (context || captured.rephrase || captured.grammar) hooks.storePhrase(context, captured.rephrase, captured.grammar);
       const editor = event.target && event.target.closest && event.target.closest(EDITOR);
       if (!editor || !editor.isContentEditable || !menuAllowed()) {
         clearWord();
@@ -238,26 +157,15 @@
         clearWord();
         return;
       }
-      // A ghost paragraph is a placeholder, not prose; lexical tools must not
-      // offer to describe words the writer has not written yet.
-      try {
-        const node = found.range && found.range.startContainer;
-        const element = node && node.nodeType === 3 ? node.parentElement : node;
-        const block = element && element.closest ? element.closest('p, li, h1, h2, h3, h4, h5, h6') : null;
-        if (block && block.classList && block.classList.contains('ghost')) {
-          clearWord();
-          return;
-        }
-      } catch { /* the page moved on */ }
+      // A ghost paragraph is a placeholder, not prose; the hooks module owns
+      // that gate so every lexical feature sees the same answer.
+      if (hooks.isGhost(found)) {
+        clearWord();
+        return;
+      }
       pending = found;
       storeWord(found.word);
-      // AI Dictionary reads the paragraph and the neighbours; capture them now,
-      // while the selection still exists, and never keep its range.
-      try {
-        if (window.NeoAiDictionary && typeof window.NeoAiDictionary.capture === 'function') {
-          window.NeoAiDictionary.capture(found.word, found.range);
-        }
-      } catch { /* a lexical feature must not break the menu */ }
+      hooks.captureDictionary(found);
     } catch { /* a right-click must never throw */ }
   }
 
@@ -287,11 +195,7 @@
   function clear() {
     pending = null;
     clearWord();
-    clearPhrase();
-  }
-
-  function last() {
-    return { phrase: lastPhrase, anchor: lastAnchor };
+    hooks.clearPhrase();
   }
 
   // The macOS Look Up popup is the other place the same word is offered. Each
@@ -313,7 +217,7 @@
     const record = pending && pending.selected && window.NeoRecords && typeof window.NeoRecords.lookUpItem === 'function'
       ? window.NeoRecords.lookUpItem(word) : null;
     if (record) offered.push(record);
-    if (pending && pending.selected && inventoryReady()) {
+    if (pending && pending.selected && hooks.inventoryReady()) {
       offered.push({ label: (window.NeoExt && window.NeoExt.x ? window.NeoExt.x('Inventory…') : 'Inventory…'), value: 'inventory-open' });
     }
     if (pending && pending.selected && window.NeoRephrase && window.NeoRephrase.has()) {
@@ -346,9 +250,9 @@
       return;
     }
     if (choice === 'inventory-open') {
-      const phrase = lastPhrase || word;
+      const phrase = hooks.last().phrase || word;
       try {
-        const opened = window.NeoInventory && window.NeoInventory.openFromSelection(phrase, lastAnchor);
+        const opened = window.NeoInventory && window.NeoInventory.openFromSelection(phrase, hooks.last().anchor);
         if (opened && typeof opened.catch === 'function') opened.catch(() => {});
       } catch { /* the page moved on */ }
       return;
@@ -369,5 +273,5 @@
 
   document.addEventListener('contextmenu', onContextMenu, true);
 
-  window.NeoWordContext = { current, matches, editor, clear, last, lookUpMenu, lookUpChoice, EDITOR, MAX_WORD };
+  window.NeoWordContext = { current, matches, editor, clear, last: () => hooks.last(), lookUpMenu, lookUpChoice, EDITOR, MAX_WORD };
 })();

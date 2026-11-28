@@ -63,6 +63,7 @@ function room({ phrase = 'saw 200 gold coins', selected = true, books = true, re
   };
   context.window = context;
   vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'neo-ext', 'word-context-hooks.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'neo-ext', 'word-context.js'), 'utf8'), context);
   return { calls, fire: () => handler({ target: { closest: () => body }, clientX: 0, clientY: 0 }), context };
 }
