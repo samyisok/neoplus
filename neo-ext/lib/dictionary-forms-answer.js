@@ -27,13 +27,26 @@
   const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
   const text = (value) => (typeof value === 'string' ? value.trim() : '');
 
+  // A small model often ends the word with a full stop.
+  const isNone = (value) => String(value).trim().replace(/[.!]+$/, '').toUpperCase() === 'NONE';
+
+  // Cut an over-long example at a word boundary so the quotes do not end
+  // mid-word.
+  function cutText(value, max) {
+    const source = text(value);
+    if (source.length <= max) return source;
+    const slice = source.slice(0, max);
+    const at = slice.lastIndexOf(' ');
+    return (at > max / 2 ? slice.slice(0, at) : slice).trim();
+  }
+
   // One answer can be JSONL, a one-line array, or JSONL inside a code fence. A
   // line with braces that does not parse is skipped; prose carries no object.
   function readObjects(source) {
     const objects = [];
     if (typeof source !== 'string') return objects;
     const trimmed = source.trim();
-    if (!trimmed || trimmed.toUpperCase() === 'NONE') return objects;
+    if (!trimmed || isNone(trimmed)) return objects;
     if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
       try {
         const value = JSON.parse(trimmed);
@@ -79,7 +92,7 @@
   }
 
   function parse(source, options = {}) {
-    if (typeof source === 'string' && source.trim().toUpperCase() === 'NONE') {
+    if (typeof source === 'string' && isNone(source.trim())) {
       return { ok: true, none: true, forms: [] };
     }
     const objects = readObjects(source);
@@ -92,7 +105,7 @@
     for (const value of objects) {
       const word = cleanWord(value.word);
       // A model that wraps its NONE in JSON means the same as the bare line.
-      if (word && word.toUpperCase() === 'NONE') { sawNone = true; continue; }
+      if (word && isNone(word)) { sawNone = true; continue; }
       const label = text(value.label);
       if (label.length > MAX_LABEL) continue;
       const pos = cleanPos(value.pos);
@@ -102,7 +115,7 @@
       if (seen.has(key)) continue;
       seen.add(key);
       const form = { word, label, pos };
-      const example = text(value.example).slice(0, MAX_EXAMPLE);
+      const example = cutText(value.example, MAX_EXAMPLE);
       if (example) form.example = example;
       forms.push(form);
       if (forms.length >= MAX_FORMS) break;
@@ -116,6 +129,6 @@
 
   return {
     MAX_FORMS, MAX_WORD, MAX_LABEL, MAX_EXAMPLE,
-    readObjects, parse
+    readObjects, parse, isNone
   };
 });

@@ -203,7 +203,19 @@
     formsHost = h('section', 'neo-ext-aidict-forms');
     content.appendChild(formsHost);
     if (formsView) {
-      formsView.start({ host: formsHost, candidate, pos, focusables, onAsk: onFormsCb });
+      formsView.start({
+        host: formsHost,
+        candidate,
+        pos,
+        focusables,
+        onAsk: onFormsCb,
+        describe: (reason) => {
+          try {
+            if (reasons && typeof reasons.reasonText === 'function') return reasons.reasonText(reason, x);
+          } catch { /* English below */ }
+          return x('The forms could not be loaded.');
+        }
+      });
     }
 
     // With a list behind it, the entry word is announced first; Back stays in

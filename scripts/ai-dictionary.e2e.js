@@ -91,8 +91,12 @@ const server = http.createServer((req, res) => {
       lastFormsUser = user;
       if (formsMode === 'fail') { res.writeHead(500); res.end('{}'); return; }
       const forms = formsMode === 'prose' ? 'The forms are fall and fell.' : FORMS;
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ choices: [{ message: { content: forms } }] }));
+      const answer = () => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ choices: [{ message: { content: forms } }] }));
+      };
+      if (formsMode === 'slow') setTimeout(answer, 400);
+      else answer();
       return;
     }
     defCalls += 1;
@@ -378,11 +382,11 @@ test('a failed forms request keeps the definitions and retries from its section'
     const el = document.querySelector('.neo-ext-aidict');
     return {
       defs: el.querySelectorAll('.neo-ext-aidict-def').length,
-      message: el.querySelector('.neo-ext-aidict-forms .neo-ext-aidict-forms-status').textContent
+      message: el.querySelector('.neo-ext-aidict-forms .neo-ext-aidict-forms-status.is-error').textContent
     };
   })()`);
   assert.equal(held.defs > 0, true);
-  assert.match(held.message, /could not be loaded/);
+  assert.ok(held.message && held.message.length > 0, 'the forms section says it failed');
   formsMode = 'ok';
   await js(`document.querySelector('.neo-ext-aidict-forms-retry').click()`);
   assert.equal(await awaitForms(), true);
@@ -404,6 +408,26 @@ test('returning to a candidate does not ask for its forms twice', async () => {
   await tick(200);
   assert.equal(formsCalls, 1);
   assert.equal(await awaitForms(), true);
+  await pressed('Escape');
+});
+
+
+test('picking another candidate while forms are in flight queues, not errors', async () => {
+  mode = 'candidates';
+  formsMode = 'slow';
+  formsCalls = 0;
+  assert.equal(await pickWord('recieve'), 'recieve');
+  assert.equal(await openFromMenu(), true);
+  await js(`document.querySelector('.neo-ext-aidict-candidate').click()`);
+  await tick(80);
+  await js(`document.querySelector('.neo-ext-aidict-back').click()`);
+  await js(`document.querySelectorAll('.neo-ext-aidict-candidate')[1].click()`);
+  const errors = await js(`document.querySelectorAll('.neo-ext-aidict-forms-status.is-error').length`);
+  assert.equal(errors, 0);
+  formsMode = 'ok';
+  assert.equal(await awaitForms(), true);
+  for (let i = 0; i < 40; i++) { if (formsCalls >= 2) break; await tick(50); }
+  assert.equal(formsCalls, 2);
   await pressed('Escape');
 });
 
