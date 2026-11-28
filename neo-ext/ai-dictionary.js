@@ -158,61 +158,86 @@
 
   // One session per window, opened by whichever request needs it first.
   async function ensureSession(active) {
-    if (session) return session;
-    if (!bridge() || typeof bridge().aiDictionaryStart !== 'function') return null;
+    if (session) return { session };
+    if (!bridge() || typeof bridge().aiDictionaryStart !== 'function') return { reason: 'unsupported' };
     const started = await bridge().aiDictionaryStart();
-    if (!started || !started.ok) return null;
+    if (!started || !started.ok) return { reason: (started && started.reason) || 'error' };
     if (current !== active) {
       if (bridge() && typeof bridge().aiDictionaryEnd === 'function') {
         try { bridge().aiDictionaryEnd({ session: started.session }); } catch { /* gone */ }
       }
-      return null;
+      return { reason: 'session' };
     }
     session = started.session;
-    return session;
+    return { session };
   }
 
   // One forms request for the candidate on screen. A failure stays inside the
-  // Forms section; an expired session is replaced once before giving up.
+  // Forms section; an expired session is replaced once before giving up. Only
+  // one forms request runs at a time, so a candidate picked while another is
+  // in flight waits for it instead of reporting a false failure.
+  let formsBusy = null;
+  let formsQueued = null;
+
   async function loadForms(payload) {
     const active = current;
     if (!active || !payload || !more()) return;
     const view = active.view;
     if (!view || view.closed) return;
-    const id = await ensureSession(active);
-    if (!id) {
-      if (current === active && !view.closed) view.setForms(payload.key, { ok: false, reason: 'session' });
+    if (formsBusy) {
+      if (formsBusy !== payload.key) formsQueued = payload;
       return;
     }
-    let answer = null;
+    formsBusy = payload.key;
     try {
-      answer = bridge() && typeof bridge().aiDictionaryRun === 'function'
-        ? await bridge().aiDictionaryRun({
-          session: id,
-          kind: 'forms',
-          word: payload.word,
-          pos: payload.pos,
-          definition: payload.definition
-        })
-        : null;
-    } catch {
-      answer = { ok: false, reason: 'error' };
+      const held = await ensureSession(active);
+      if (current !== active || view.closed) return;
+      if (!held.session) {
+        view.setForms(payload.key, { ok: false, reason: held.reason });
+        return;
+      }
+      const id = held.session;
+      let answer = null;
+      try {
+        answer = bridge() && typeof bridge().aiDictionaryRun === 'function'
+          ? await bridge().aiDictionaryRun({
+            session: id,
+            kind: 'forms',
+            word: payload.word,
+            pos: payload.pos,
+            definition: payload.definition
+          })
+          : null;
+      } catch {
+        answer = { ok: false, reason: 'error' };
+      }
+      if (current !== active || view.closed || !more()) return;
+      if (answer && answer.ok) {
+        view.setForms(payload.key, {
+          ok: true,
+          none: !!answer.none,
+          forms: Array.isArray(answer.forms) ? answer.forms : []
+        });
+        return;
+      }
+      if (answer && answer.reason === 'session') {
+        // The dead session is released now instead of lingering until the TTL.
+        try {
+          if (bridge() && typeof bridge().aiDictionaryEnd === 'function') bridge().aiDictionaryEnd({ session: id });
+        } catch { /* gone */ }
+        session = null;
+        if (!payload.retried) {
+          formsQueued = { ...payload, retried: true };
+          return;
+        }
+      }
+      view.setForms(payload.key, { ok: false, reason: answer && answer.reason });
+    } finally {
+      formsBusy = null;
+      const next = formsQueued;
+      formsQueued = null;
+      if (next && current === active && !view.closed && more()) loadForms(next);
     }
-    if (current !== active || view.closed || !more()) return;
-    if (answer && answer.ok) {
-      view.setForms(payload.key, {
-        ok: true,
-        none: !!answer.none,
-        forms: Array.isArray(answer.forms) ? answer.forms : []
-      });
-      return;
-    }
-    if (answer && answer.reason === 'session' && !payload.retried) {
-      session = null;
-      return loadForms({ ...payload, retried: true });
-    }
-    if (answer && answer.reason === 'session') session = null;
-    view.setForms(payload.key, { ok: false, reason: answer && answer.reason });
   }
 
   async function load(view, payload) {

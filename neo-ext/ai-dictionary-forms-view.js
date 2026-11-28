@@ -14,6 +14,8 @@
     let onScreen = '';
     let focusables = [];
     let ask = null;
+    let retryNode = null;
+    let describe = null;
 
     function key(word, pos) {
       const list = [...new Set((Array.isArray(pos) ? pos : []).filter(Boolean)
@@ -59,9 +61,19 @@
       return line;
     }
 
+    // A repaint detaches the old retry from the page; it must leave the Tab
+    // ring too, or Tab lands on a node that cannot take focus.
+    function dropRetry() {
+      if (!retryNode) return;
+      const at = focusables.indexOf(retryNode);
+      if (at >= 0) focusables.splice(at, 1);
+      retryNode = null;
+    }
+
     function paint() {
       if (!host || !held) return;
       const id = key(held.candidate.word, held.pos);
+      dropRetry();
       host.textContent = '';
       host.appendChild(h('h4', 'neo-ext-aidict-forms-title', x('Forms')));
       const value = cache.get(id);
@@ -70,7 +82,8 @@
         return;
       }
       if (!value.ok) {
-        host.appendChild(h('p', 'neo-ext-aidict-forms-status is-error', x('The forms could not be loaded.')));
+        const message = typeof describe === 'function' ? describe(value.reason) : '';
+        host.appendChild(h('p', 'neo-ext-aidict-forms-status is-error', message || x('The forms could not be loaded.')));
         const retry = h('button', 'neo-ext-aidict-forms-retry', x('Try again'));
         retry.type = 'button';
         retry.addEventListener('click', () => {
@@ -81,6 +94,7 @@
         });
         host.appendChild(retry);
         if (!focusables.includes(retry)) focusables.push(retry);
+        retryNode = retry;
         return;
       }
       const spelling = String(held.candidate.word || '').toLowerCase();
@@ -97,11 +111,12 @@
 
     // Shows the section for a fresh candidate and asks once when its forms are
     // not cached. A cached candidate paints without a request.
-    function start({ host: target, candidate, pos, focusables: ring, onAsk }) {
+    function start({ host: target, candidate, pos, focusables: ring, onAsk, describe: explain }) {
       host = target;
       held = { candidate, pos };
       focusables = Array.isArray(ring) ? ring : [];
       ask = typeof onAsk === 'function' ? onAsk : null;
+      describe = typeof explain === 'function' ? explain : null;
       onScreen = key(candidate.word, pos);
       paint();
       if (cache.has(onScreen) || !ask) return false;
@@ -122,11 +137,13 @@
 
     // Leaves the section but keeps answers for candidates already read.
     function clear() {
+      dropRetry();
       host = null;
       held = null;
       onScreen = '';
       focusables = [];
       ask = null;
+      describe = null;
     }
 
     return { key, positions, payload, start, set, reset, clear };

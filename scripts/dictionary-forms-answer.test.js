@@ -94,3 +94,15 @@ test('dictionary-forms-answer: a NONE word is a no-forms answer, not a form', ()
   assert.deepEqual(answer.parse(JSON.stringify({ word: 'NONE', label: 'NONE', pos: 'verb' }), { pos: ['verb'] }),
     { ok: true, none: true, forms: [] });
 });
+
+test('dictionary-forms-answer: NONE with a full stop still means no forms', () => {
+  assert.deepEqual(answer.parse('NONE.', { pos: ['verb'] }), { ok: true, none: true, forms: [] });
+  assert.deepEqual(answer.parse('none!', { pos: ['verb'] }), { ok: true, none: true, forms: [] });
+});
+
+test('dictionary-forms-answer: a long example is cut at a word boundary', () => {
+  const long = ('word '.repeat(80)).trim();
+  const parsed = answer.parse(line('fell', 'past', 'verb', long), { pos: ['verb'] });
+  assert.ok(parsed.forms[0].example.length <= 300);
+  assert.equal(/\w$/.test(parsed.forms[0].example), true);
+});

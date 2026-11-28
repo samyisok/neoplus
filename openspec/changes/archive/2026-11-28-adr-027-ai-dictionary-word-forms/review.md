@@ -113,3 +113,16 @@ trade-off.
 **Spot check (real model, qwen3.5-4b):** `fell` gave fall/fell/fallen with examples; `however` gave base only; `species` initially produced the invented plural `specieses`, the prompt gained an invariant-plural rule, and the model's JSON-wrapped `NONE` is now read as "no further forms"; `sneak` gave `sneaked` but not `snuck` (model recall gap, not a fabricated form).
 
 **Evidence:** unit 1035/0; AI Dictionary 11/11; `test:dictionary` 12/1 pre-existing (menu order predates adr-020); `check-seams` and oxlint pass.
+
+## ts-cop review — 2026-11-28
+
+**Scope:** commit `f78f4af` and the forms-view extraction · **Verdict:** blocker + 3 advisories + 2 nits, all fixed
+
+- [x] **Blocker — keyboard trap after a Forms retry.** A repaint detached the retry button but left it in the Tab ring; Tab could land on a node that cannot take focus. The forms view now drops the previous retry from the ring before repainting, and a view test drives two failures and asserts Tab reaches the fresh button.
+- [x] **Busy race.** One session, one request at a time: a candidate picked while another forms request ran reported a false failure. The orchestrator now tracks the in-flight key, ignores a duplicate, and queues the latest candidate; an e2e case picks a second candidate mid-request and asserts no error card.
+- [x] **Late answer discarded.** A forms answer arriving after Back is cached even when its section is gone; re-entering the candidate paints from the cache.
+- [x] **Expired-session leak.** The dead session is ended before the replacement is opened, instead of waiting for the TTL or the eight-session eviction.
+- [x] **Reason wording.** A session or endpoint failure now shows the shared reason sentence, not the generic “could not be loaded”.
+- [x] **`NONE.` / `none!`** count as no further forms; **a 300-character example** is cut at a word boundary.
+
+**Verified:** unit 1038/0; AI Dictionary e2e 12/12; view tests 18/18; check-seams and oxlint pass.

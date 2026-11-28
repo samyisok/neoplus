@@ -347,3 +347,20 @@ test('forms: markup stays text and a late answer for another key is ignored', ()
   assert.match(section.textContent, /&amp; more/);
   assert.equal(byTag(section, 'i').length, 0);
 });
+
+test('forms: a retry leaves no detached button in the Tab ring', () => {
+  const h = load();
+  const calls = [];
+  const view = h.context.NeoAiDictionaryWindow.open({ word: 'fell', editor: h.editor, onForms: (payload) => calls.push(payload) });
+  view.setResult({ word: 'fell', candidates: [{ word: 'fall', senses: [{ pos: 'verb', definition: 'To drop down.', synonyms: [] }] }] });
+  view.setForms(calls[0].key, { ok: false, reason: 'unreadable' });
+  const first = byClass(h.body, 'neo-ext-aidict-forms-retry')[0];
+  first.click();
+  view.setForms(calls[0].key, { ok: false, reason: 'unreadable' });
+  const retries = byClass(h.body, 'neo-ext-aidict-forms-retry');
+  const fresh = retries[retries.length - 1];
+  assert.notEqual(fresh, first);
+  h.context.document.activeElement = h.body;
+  h.key({ key: 'Tab', preventDefault() {}, stopPropagation() {} });
+  assert.equal(h.context.document.activeElement, fresh);
+});
