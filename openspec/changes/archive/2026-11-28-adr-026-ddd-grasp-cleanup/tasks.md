@@ -40,7 +40,7 @@
 
 ## 7. Main, boot, and settings
 
-- [x] 7.1 Split `neo-ext/main.js` (fork module, not core `main.js`): `backup-policy.js` (destination admissibility, one at a time), `backup-book.js` (copy use-case), `backup-handlers.js` (IPC); add one fork-owned book metadata helper in `neo-ext/lib/` instead of parsing `book.json` or editing core. Keep IPC names and menu messages. Verify backup settings tests, daily/book e2e, and inventory/records startup. `backup-policy.js` owns admissibility and the fallback folder, `backup-book.js` the copy use-case, `backup-handlers.js` the six IPC handlers, and `lib/book-meta.js` the title read; `neo-ext/main.js` is 258 lines and its four old exports delegate.
+- [x] 7.1 Split `neo-ext/main.js` (fork module, not core `main.js`): `backup-policy.js` (destination admissibility, one at a time), `backup-book.js` (copy use-case), `backup-ipc.js` (IPC); add one fork-owned book metadata helper in `neo-ext/lib/` instead of parsing `book.json` or editing core. Keep IPC names and menu messages. Verify backup settings tests, daily/book e2e, and inventory/records startup. `backup-policy.js` owns admissibility and the fallback folder, `backup-book.js` the copy use-case, `backup-ipc.js` the six IPC handlers, and `lib/book-meta.js` the title read; `neo-ext/main.js` is 258 lines and its four old exports delegate.
 - [x] 7.2 Route `boot.js`'s direct `book` reads through `NeoExtApi` (`hasBook`/`bookId`) and keep the toast/backup flow unchanged; verify backup e2e and Simple NEO. `boot.js` now asks `NeoExtApi.hasBook()`/`bookId()` and translates through the new guarded `NeoExtApi.translate`; no direct global `book`/`t` read remains in the backup path.
 - [x] 7.3 Replace `settings.js`'s control-type `if` chain with a control registry in `settings-render.js`; keep group registration and dialog lifecycle in `settings.js`. Verify interface-size, rephrase, grammar, and AI Dictionary settings e2e. `settings-render.js` holds one function per control type and a `types` map; the dialog keeps groups, tabs, validation, and saving. Interface Size 11/11, AI Dictionary 8/8, Grammar 31/2 baseline.
 
@@ -57,3 +57,10 @@
 - [x] 9.4 Run `/opsx-sync` (skip specs is declared; no spec delta should exist), then `openspec archive adr-026-ddd-grasp-cleanup -y`; use `--skip-specs` only if the CLI requires it. Verify the archive is the highest ADR. Archived as `2026-11-28-adr-026-ddd-grasp-cleanup`; no spec delta exists, so sync had nothing to fold.
 - [x] 9.5 Add a `Changed` entry to `CHANGELOG.md` keyed `2026-11-18-adr-026-ddd-grasp-cleanup`; verify the key appears once.
 - [x] 9.6 Raise the fork version to `<current upstream>+fork.<n>`, where `<n>` is the highest archived `adr-NNN` after this archive (`26` unless a later ADR archives first), in `package.json` and `package-lock.json`; if adr-027 has already archived, use `27` and leave its number alone. Run `npm run check:version`, reinstall with `~/.local/bin/neo-reinstall`, and commit with `adr-026:`. Version is 1.6.3+fork.26 (check:version confirms ADR-026); NEO 1.6.3+fork.26 installed to ~/.local/opt/neo.
+
+## 10. Post-archive review fixes (2026-11-28)
+
+- [x] 10.1 Split `lib/records-schema.js` out of `lib/records-store.js` (shape, normalize, merge); store facade is 338 lines. Verify the 52 store/profile unit tests and records e2e pass.
+- [x] 10.2 Split `inventory-state.js` out of `inventory.js` (load, save queue, retry); pane is 316 lines. Verify inventory e2e 30/30.
+- [x] 10.3 Rename `backup-handlers.js` to `backup-ipc.js` for ubiquitous language; update `main.js`, the split test, and the module map. Verify `check-seams` and the backup unit tests.
+- [x] 10.4 Re-run `npm test` and the records/inventory e2e; record the DDD and GRASP reports in `review.md`.

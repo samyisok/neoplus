@@ -55,7 +55,7 @@ test('backup split: main delegates to the policy and the use-case', () => {
 test('backup modules: one owner each', () => {
   const policy = require('../neo-ext/backup-policy.js');
   const book = require('../neo-ext/backup-book.js');
-  const handlers = require('../neo-ext/backup-handlers.js');
+  const handlers = require('../neo-ext/backup-ipc.js');
   assert.equal(typeof policy.create, 'function');
   assert.equal(typeof book.create, 'function');
   assert.equal(typeof handlers.register, 'function');
