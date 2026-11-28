@@ -141,15 +141,19 @@ jobs:
             dist/*.zip
             dist/latest-mac.yml
             dist/*.blockmap
-      # sequential uploads via the gh CLI: --clobber replaces duplicates, so
-      # re-runs never collide with a half-loaded draft
+      # softprops finds an existing draft itself, so re-runs update it instead
+      # of colliding with a release the tag endpoint cannot see.
       - name: Attach to draft release
         if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --title "NEO $GITHUB_REF_NAME"
-          gh release upload "$GITHUB_REF_NAME" dist/*.dmg dist/*-mac.zip dist/latest-mac.yml dist/*.blockmap --clobber
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          overwrite_files: true
+          files: |
+            dist/*.dmg
+            dist/*.zip
+            dist/latest-mac.yml
+            dist/*.blockmap
 
   linux:
     needs: version
