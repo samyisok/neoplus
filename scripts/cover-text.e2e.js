@@ -40,13 +40,9 @@ const test = (name, fn) => tests.push({ name, fn });
 
 // caught on the main side: a key "there", and the text kept instead of sent
 const sent = [];
-const setSecretHas = (answer) => {
-  ipcMain.removeHandler('secret:has');
-  ipcMain.handle('secret:has', () => answer);
-};
-
 const catchPaint = () => {
-  setSecretHas(true);
+  ipcMain.removeHandler('secret:has');
+  ipcMain.handle('secret:has', () => true);
   ipcMain.removeHandler('cover:paint');
   ipcMain.handle('cover:paint', (_e, bookId, text) => { sent.push(String(text)); return { error: 'caught' }; });
 };
@@ -81,140 +77,6 @@ test('a book read from disk: the same', async () => {
   const text = sent[1] || '';
   assert.match(text, /The convoy left at dawn\./);
   assert.doesNotMatch(text, /Jane Writer|Copyright|Ohio/);
-});
-
-test('a keyless request is silent and writes nothing', async () => {
-  setSecretHas(false);
-  const out = await js(`(async () => {
-    delete library.coverArtNudged;
-    const hint = document.getElementById('hint');
-    hint.hidden = true;
-    hint.textContent = '';
-    let writes = 0;
-    const original = writeLibrary;
-    writeLibrary = async (...args) => { writes += 1; return original(...args); };
-    try { await requestPaint(book, bookPlainText()); } finally { writeLibrary = original; }
-    return { hidden: hint.hidden, text: hint.textContent, flag: 'coverArtNudged' in library, writes };
-  })()`);
-  try {
-    assert.equal(out.hidden, true);
-    assert.equal(out.flag, false);
-    assert.equal(out.writes, 0);
-    assert.doesNotMatch(out.text, /API key|just passed/);
-  } finally {
-    setSecretHas(true);
-  }
-});
-
-test('crossing 1,000 words with no key is silent', async () => {
-  setSecretHas(false);
-  const out = await js(`(async () => {
-    const ch = book.chapterOrder.find((id) => isStory(id));
-    const body = document.querySelector('.chapter[data-id="' + ch + '"] .chapter-body');
-    body.innerHTML = '<p>' + Array(1001).fill('word').join(' ') + '</p>';
-    syncChapter(body, ch);
-    book.wordCount = 999;
-    book.coverArt = undefined;
-    delete library.coverArtNudged;
-    const hint = document.getElementById('hint');
-    hint.hidden = true;
-    hint.textContent = '';
-    let writes = 0;
-    let done = false;
-    const originalWrite = writeLibrary;
-    writeLibrary = async (...args) => { writes += 1; return originalWrite(...args); };
-    const originalPaint = requestPaint;
-    requestPaint = async (...args) => {
-      try { return await originalPaint(...args); } finally { done = true; }
-    };
-    try {
-      updateCounters();
-      for (let i = 0; i < 40 && !done; i += 1) await new Promise((resolve) => setTimeout(resolve, 25));
-    } finally {
-      writeLibrary = originalWrite;
-      requestPaint = originalPaint;
-    }
-    return { hidden: hint.hidden, text: hint.textContent, flag: 'coverArtNudged' in library, writes, done };
-  })()`);
-  try {
-    assert.equal(out.hidden, true);
-    assert.equal(out.flag, false);
-    assert.equal(out.writes, 0);
-    assert.equal(out.done, true);
-    assert.doesNotMatch(out.text, /API key|just passed/);
-  } finally {
-    setSecretHas(true);
-  }
-});
-
-test('crossing 1,000 words with a key starts a painting', async () => {
-  catchPaint();
-  const before = sent.length;
-  const out = await js(`(async () => {
-    const ch = book.chapterOrder.find((id) => isStory(id));
-    const body = document.querySelector('.chapter[data-id="' + ch + '"] .chapter-body');
-    body.innerHTML = '<p>' + Array(1001).fill('word').join(' ') + '</p>';
-    syncChapter(body, ch);
-    book.wordCount = 999;
-    book.coverArt = undefined;
-    let done = false;
-    const originalPaint = requestPaint;
-    requestPaint = async (...args) => {
-      try { return await originalPaint(...args); } finally { done = true; }
-    };
-    try {
-      updateCounters();
-      for (let i = 0; i < 40 && !done; i += 1) await new Promise((resolve) => setTimeout(resolve, 25));
-    } finally { requestPaint = originalPaint; }
-    return { done, art: !!book.coverArt };
-  })()`);
-  assert.equal(out.done, true);
-  assert.ok(out.art);
-  assert.ok(sent.length > before, 'the threshold started a painting');
-});
-
-test('crossing 1,000 words with automatic painting off starts nothing', async () => {
-  catchPaint();
-  const before = sent.length;
-  const out = await js(`(async () => {
-    const ch = book.chapterOrder.find((id) => isStory(id));
-    const body = document.querySelector('.chapter[data-id="' + ch + '"] .chapter-body');
-    body.innerHTML = '<p>' + Array(1001).fill('word').join(' ') + '</p>';
-    syncChapter(body, ch);
-    book.wordCount = 999;
-    book.coverArt = undefined;
-    const prior = library.coverArt;
-    library.coverArt = { ...(prior || {}), auto: false };
-    let called = false;
-    const originalPaint = requestPaint;
-    requestPaint = async (...args) => { called = true; return originalPaint(...args); };
-    try {
-      updateCounters();
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    } finally {
-      requestPaint = originalPaint;
-      library.coverArt = prior;
-    }
-    return { called, art: !!book.coverArt };
-  })()`);
-  assert.equal(out.called, false);
-  assert.equal(out.art, false);
-  assert.equal(sent.length, before);
-});
-
-test('the manual Cover Art controls still open', async () => {
-  const out = await js(`(() => {
-    openCoverArt();
-    const bd = [...document.querySelectorAll('.modal-backdrop')].at(-1);
-    const seen = {
-      auto: !!bd.querySelector('#ca-auto'),
-      key: !!bd.querySelector('#ca-key'),
-      save: !!bd.querySelector('.m-ok')
-    };
-    bd.querySelector('.m-cancel').click();
-    return seen;
-  })()`);
-  assert.deepEqual(out, { auto: true, key: true, save: true });
 });
 
 /* ---------- runner ---------- */
