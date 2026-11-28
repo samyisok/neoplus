@@ -12,6 +12,7 @@
   const detailsRules = root.NeoRecordDetails;
   const rowFactory = root.NeoRecordsRow;
   const draftFactory = root.NeoRecordsDraft;
+  if (!model || !search || !tagRules || !detailsRules || !rowFactory || !draftFactory) return;
 
   function create(x) {
     const tx = (s, vars) => (typeof x === 'function' ? x(s, vars) : s);

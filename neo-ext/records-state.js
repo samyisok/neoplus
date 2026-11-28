@@ -191,7 +191,7 @@
 
     return {
       state, flags, tagReady,
-      readChoices, rememberProfile, activeProfileIdSet, shownProfile, resetSearchDetails, resolveProfile,
+      rememberProfile, shownProfile, resetSearchDetails, resolveProfile,
       setStatus, markChanged, hasFocusedField, flush, loadStore
     };
   }

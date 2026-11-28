@@ -10,7 +10,8 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.NeoRecordsOrder = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-  // Every real edit stamps the record here, in one place.
+  // Edits that change a field stamp the record here; reads and merges
+  // derive the newest stamp from the field stamps.
   function touch(record, now) {
     if (record) record.modifiedAt = Number(now) || 0;
     return record;

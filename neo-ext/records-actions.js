@@ -35,7 +35,7 @@
         viewApi.focusDetails(id);
         return;
       }
-      const row = listEl.querySelector(`.neo-record[data-id="${CSS.escape(String(id))}"]`);
+      const row = listEl.querySelector(`.neo-record[data-id="${viewApi.escapeId(id)}"]`);
       const meta = row && row.querySelector('.neo-record-meta');
       const button = row && row.querySelector('.neo-record-details');
       if (!row || !meta || !button) {

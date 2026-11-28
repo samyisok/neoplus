@@ -28,8 +28,8 @@
   const viewApi = viewFactory.create({
     element, buildModel, renderBoard, drawLines, x,
     getWin: () => win, close, replace,
-    suggestStyle: (...args) => sessionApi.suggestStyle(...args),
-    runGrammar: (...args) => sessionApi.runGrammar(...args)
+    suggestStyle: (...args) => (sessionApi ? sessionApi.suggestStyle(...args) : Promise.resolve()),
+    runGrammar: (...args) => (sessionApi ? sessionApi.runGrammar(...args) : Promise.resolve())
   });
   sessionApi = sessionFactory.create({
     bridge, x, more, issues, reasonText, getWin: () => win,
