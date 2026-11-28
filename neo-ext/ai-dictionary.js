@@ -156,6 +156,65 @@
     }, 250);
   }
 
+  // One session per window, opened by whichever request needs it first.
+  async function ensureSession(active) {
+    if (session) return session;
+    if (!bridge() || typeof bridge().aiDictionaryStart !== 'function') return null;
+    const started = await bridge().aiDictionaryStart();
+    if (!started || !started.ok) return null;
+    if (current !== active) {
+      if (bridge() && typeof bridge().aiDictionaryEnd === 'function') {
+        try { bridge().aiDictionaryEnd({ session: started.session }); } catch { /* gone */ }
+      }
+      return null;
+    }
+    session = started.session;
+    return session;
+  }
+
+  // One forms request for the candidate on screen. A failure stays inside the
+  // Forms section; an expired session is replaced once before giving up.
+  async function loadForms(payload) {
+    const active = current;
+    if (!active || !payload || !more()) return;
+    const view = active.view;
+    if (!view || view.closed) return;
+    const id = await ensureSession(active);
+    if (!id) {
+      if (current === active && !view.closed) view.setForms(payload.key, { ok: false, reason: 'session' });
+      return;
+    }
+    let answer = null;
+    try {
+      answer = bridge() && typeof bridge().aiDictionaryRun === 'function'
+        ? await bridge().aiDictionaryRun({
+          session: id,
+          kind: 'forms',
+          word: payload.word,
+          pos: payload.pos,
+          definition: payload.definition
+        })
+        : null;
+    } catch {
+      answer = { ok: false, reason: 'error' };
+    }
+    if (current !== active || view.closed || !more()) return;
+    if (answer && answer.ok) {
+      view.setForms(payload.key, {
+        ok: true,
+        none: !!answer.none,
+        forms: Array.isArray(answer.forms) ? answer.forms : []
+      });
+      return;
+    }
+    if (answer && answer.reason === 'session' && !payload.retried) {
+      session = null;
+      return loadForms({ ...payload, retried: true });
+    }
+    if (answer && answer.reason === 'session') session = null;
+    view.setForms(payload.key, { ok: false, reason: answer && answer.reason });
+  }
+
   async function load(view, payload) {
     const active = current;
     if (!view || view.closed || !more() || !active) return;
@@ -253,6 +312,7 @@
       word: payload.word,
       editor,
       onRetry: () => { if (view) load(view, payload); },
+      onForms: (candidate) => { loadForms(candidate).catch(() => {}); },
       onClose: stop
     });
     if (!view) {

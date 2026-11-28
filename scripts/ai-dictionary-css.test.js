@@ -21,7 +21,10 @@ test('ai-dictionary-css: the dialog sits on the fork layer', () => {
 test('ai-dictionary-css: its text follows Interface text', () => {
   for (const cls of ['neo-ext-aidict-title', 'neo-ext-aidict-loading', 'neo-ext-aidict-failure',
     'neo-ext-aidict-candidate-word', 'neo-ext-aidict-candidate-def', 'neo-ext-aidict-def',
-    'neo-ext-aidict-syns', 'neo-ext-aidict-ex']) {
+    'neo-ext-aidict-syns', 'neo-ext-aidict-ex',
+    'neo-ext-aidict-forms-title', 'neo-ext-aidict-forms-status',
+    'neo-ext-aidict-form-word', 'neo-ext-aidict-form-label',
+    'neo-ext-aidict-form-ex', 'neo-ext-aidict-forms-retry']) {
     const at = css.indexOf('.' + cls);
     assert.ok(at >= 0, `${cls} has a rule`);
     const block = css.slice(at, css.indexOf('}', at));

@@ -101,3 +101,15 @@ the multi-part-of-speech base label, the story-voice example contradiction, the
 expired-session retry, the shared retry callback, the token budget, and the
 duplicated read-only requirement. The cache placement is an accepted, documented
 trade-off.
+
+## Implementation review — 2026-11-28
+
+**Verdicts (by inspection, with the suites as evidence):**
+
+- **GRASP:** `lib/dictionary-forms-prompt.js` and `lib/dictionary-forms-answer.js` are pure and main-process-only; `ai-dictionary-main.js` keeps transport and validation; `ai-dictionary-window.js` owns the section, its states, and the per-window cache; `ai-dictionary.js` owns lifecycle, the request, and the one session replacement. The forms retry is its own callback, never the definitions retry. No behavior has two owners.
+- **DDD:** vocabulary stays candidate, sense, form, label, base. No stored shape, IPC channel, menu item, setting, or gate changes. The read-only and Show More Features guarantees are restated in the synced `ai-dictionary` spec.
+- **Security:** no new channel; the loopback endpoint rule, key resolution, and timeout are reused; the forms payload carries word, parts of speech, and first definition only, never story text; logs carry fixed reasons and no payload.
+
+**Spot check (real model, qwen3.5-4b):** `fell` gave fall/fell/fallen with examples; `however` gave base only; `species` initially produced the invented plural `specieses`, the prompt gained an invariant-plural rule, and the model's JSON-wrapped `NONE` is now read as "no further forms"; `sneak` gave `sneaked` but not `snuck` (model recall gap, not a fabricated form).
+
+**Evidence:** unit 1035/0; AI Dictionary 11/11; `test:dictionary` 12/1 pre-existing (menu order predates adr-020); `check-seams` and oxlint pass.
