@@ -255,7 +255,6 @@ test('a pinned pane stops where the page begins, and the page moves by half', as
   await tick(300);
   await resetWidth();
   await tick(80);
-  const before = await js(`document.getElementById('paper-scroll').getBoundingClientRect().left`);
   const room = await js(`innerWidth - document.getElementById('paper-scroll').getBoundingClientRect().width`);
   const wide = await drag(-(room + 200));
   assert.ok(wide, 'the drag ran');
@@ -563,21 +562,20 @@ test('a real double-click on the edge resets the width', async () => {
   assert.ok(Math.abs((await paneState()).width - 250) <= 1, 'a real double-click resets to 250');
 });
 
-test('Simple NEO hides the handle and stays at 250 px, keeping the choice', async () => {
+test('NEO 2.0 has no Simple NEO: the handle stays and the width holds', async () => {
   await pin(true);
   await resetWidth();
   await tick(80);
   const before = await paneState();
   const kept = before.saved;
-  wc.send('menu', { type: 'moreFeatures', checked: false });
-  await waitFor(`library && library.moreFeatures === false`);
+  // a 2.0 feature switch changes the menus, not the pane
+  await js(`setFeature('cards', false)`);
   await tick(300);
-  const simple = await paneState();
-  assert.equal(simple.grip, false, 'no handle in Simple NEO');
-  assert.ok(Math.abs(simple.width - 250) <= 1, `pane ${simple.width} is 250`);
-  assert.equal(simple.saved, kept, 'the chosen width is kept');
-  wc.send('menu', { type: 'moreFeatures', checked: true });
-  await waitFor(`library && library.moreFeatures === true`);
+  const off = await paneState();
+  assert.equal(off.grip, true, 'the handle is not tied to a feature switch');
+  assert.ok(Math.abs(off.width - Number(kept)) <= 2, `pane ${off.width} kept its width`);
+  assert.equal(off.saved, kept, 'the chosen width is kept');
+  await js(`setFeature('cards', true)`);
   await tick(300);
   const back = await paneState();
   assert.equal(back.grip, true);

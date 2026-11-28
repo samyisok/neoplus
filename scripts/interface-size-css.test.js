@@ -48,8 +48,6 @@ test('ui-text css: every fork font size follows the text size', () => {
 });
 
 test('ui-text css: text that inherits is given a scaled base', () => {
-  const plain = fs.readFileSync(path.join(__dirname, '..', 'neo-ext', 'neo-ext.css'), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, '');
   const needs = [
     ['.neo-ext-settings', 'settings text'],
     ['.neo-ext-settings .neo-ext-path', 'settings fields'],

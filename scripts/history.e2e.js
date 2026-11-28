@@ -291,26 +291,6 @@ test('a notes-page replacement is recorded without a chapter', async () => {
   assert.equal(/Chapter/.test(s.rows[0].where), false, 'the notes-page entry has no chapter');
 });
 
-test('Simple NEO hides the tab and records nothing', async () => {
-  const before = historyEntries(BOOK1).length;
-  wc.send('menu', { type: 'moreFeatures', checked: false });
-  await waitFor(`library && library.moreFeatures === false`);
-  await tick(300);
-  const off = await tabState();
-  assert.equal(off.tabs, false);
-  assert.equal(off.history, false);
-  const recorded = await js(`NeoHistory.record({ tool: 'thesaurus', label: 'Thesaurus', from: 'batch', to: 'pile', inChapter: true })`);
-  await tick(400);
-  assert.equal(recorded, false, 'the recorder refuses while Simple NEO is on');
-  assert.equal(historyEntries(BOOK1).length, before, 'no entry was added');
-  wc.send('menu', { type: 'moreFeatures', checked: true });
-  await waitFor(`library && library.moreFeatures === true`);
-  await tick(300);
-  assert.equal((await tabState()).tabs, true);
-  assert.equal(historyEntries(BOOK1).length, before, 'turning the switch back on adds nothing');
-  assert.equal(historyEntries(BOOK1).length, 3);
-});
-
 test('viewing History never changes the manuscript, the save state, or undo', async () => {
   await js(`switchTab('manuscript')`);
   await tick(300);

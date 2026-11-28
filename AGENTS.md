@@ -346,7 +346,7 @@ Every fork feature lives in `neo-ext/`. Upstream files get at most a one-line se
 
 `package.json` carries both numbers in one semver string: `<upstream>+fork.<n>`.
 
-- The first three numbers are upstream's release and nothing else: `1.6.0` today. Build metadata is ignored by npm and electron-updater, so the fork still reads as 1.6.0 to the update machinery.
+- The first three numbers are upstream's release and nothing else: `2.0.0` today. Build metadata is ignored by npm and electron-updater, so the fork still reads as 2.0.0 to the update machinery.
 - `n` is the fork's feature count: the highest archived `adr-NNN` number. `1.6.0+fork.2` is upstream 1.6.0 with ADR-002 in it.
 - About NEO, the `.AppImage` name, and the desktop entry's `X-Neo-Version` all read this one string.
 - Merging an upstream release: take upstream's version and append `+fork.<n>` again.
@@ -359,23 +359,26 @@ Each seam carries `NEO-EXT seam` (a line comment, or an HTML comment before the 
 
 | # | File | Anchor to insert after/before | Line |
 |---|---|---|---|
-| 1 | `index.html` | after `<script src="app.js"></script>` | the `neo-ext/` scripts, last on the page (`boot.js` last of all); the exact list is the `index.html` entry in `neo-ext/check-seams.js`; classic scripts share app.js's global scope |
-| 2 | `app.js` | in `switchTab`, after the `$$('.tab').forEach(...)` active-class block | `if (window.NeoExt && NeoExt.tab(name)) return;` — full-width tabs only *(planned)* |
-| 3 | `app.js` | end of `updateCounters`, after `trackDailyWords(total);` | `if (window.NeoExt) NeoExt.counters(book);` *(planned)* |
-| 4 | `app.js` | end of `openBook`, after `spReportState();` | `if (window.NeoExt) NeoExt.bookOpened(book);` — broadcasts `neo-ext:book-opened` so an open pane view can load the book now on screen |
+| 1 | `index.html` | after `<script src="app/startup.js"></script>` | the `neo-ext/` scripts, last on the page (`boot.js` last of all); the exact list is the `index.html` entry in `neo-ext/check-seams.js`; classic scripts share the window's global scope (app/ is one scope) |
+| 2 | `app/tabs.js` | in `switchTab`, after the `$$('.tab').forEach(...)` active-class block | `if (window.NeoExt && NeoExt.tab(name)) return;` — full-width tabs only *(planned)* |
+| 3 | `app/saving.js` | end of `updateCounters`, after `trackDailyWords(total);` | `if (window.NeoExt) NeoExt.counters(book);` *(planned)* |
+| 4 | `app/editor.js` | end of `openBook`, after `spReportState();` | `if (window.NeoExt) NeoExt.bookOpened(book);` — broadcasts `neo-ext:book-opened` so an open pane view can load the book now on screen |
 | 5 | `main.js` | before `Menu.buildFromTemplate(items).popup(...)` in the `context-menu` handler | `require('./neo-ext/main.js').contextMenu(items, params, win);` |
-| 6 | `main.js` | immediately before `const menu = Menu.buildFromTemplate(simpleTemplate(template, moreState));` in `buildMenu` (not before `setApplicationMenu`: the menu is already built there) | `require('./neo-ext/main.js').appMenu(template, { more: moreState, bookOpen: bookOpenState });` |
+| 6 | `main.js` | immediately before `const menu = Menu.buildFromTemplate(featureTemplate(template, featuresState));` in `buildMenu` (not before `setApplicationMenu`: the menu is already built there) | `require('./neo-ext/main.js').appMenu(template, { more: true, bookOpen: bookOpenState });` |
 | 7 | `main.js` | inside `app.whenReady().then(...)`, after `ensureLibrary()`, before `createWindow()` | `require('./neo-ext/main.js').init({ ipcMain, dialog, shell: require('electron').shell, … })` — `shell` is not imported at the top of main.js |
-| 8 | `preload.js` | after the `window.neo` exposure | the inline `NeoForkNative` bridge — inline because a sandboxed preload cannot `require` a local file |
+| 8 | `preload.js` | right after the `electron` require, before the `window.neo` exposure (so `window.neo` stays the last exposure, as upstream's test reads it) | the inline `NeoForkNative` bridge — inline because a sandboxed preload cannot `require` a local file |
 | 9 | `main.js` | in `dailyBackup`, where `backupsDir` is computed | `const backupsDir = require('./neo-ext/main.js').backupDir(LIBRARY_DIR);` |
-| 10 | `app.js` | in the macOS Look Up `contextmenu` listener: its item list and its `popMenu(...).then(...)` | `if (window.NeoExtApi) NeoExtApi.lookUpMenu(items, word);` and `else if (window.NeoExtApi) …lookUpChoice(choice, word)` — every non-lookup choice is forwarded; the choice, not the word, decides which feature opens |
+| 10 | `app/spellcheck.js` | in the macOS Look Up `contextmenu` listener: its item list and its `popMenu(...).then(...)` | `if (window.NeoExtApi) NeoExtApi.lookUpMenu(items, word);` and `else if (window.NeoExtApi) …lookUpChoice(choice, word)` — every non-lookup choice is forwarded; the choice, not the word, decides which feature opens |
 | 11 | `backup-worker.js` | the library-root allowlist in `walk`, after `_catalog.txt` | `name.startsWith('records.json') && !name.endsWith('.tmp')` — the shared records and their `.bak` travel in the daily zip; and the `lstat` check that names a symlink instead of following it |
-| 12 | `app.js` | in `applyFonts`, the `const uiZoom = …` line | `window.NeoExt && NeoExt.uiZoom ? NeoExt.uiZoom(library, moreOn()) : (moreOn() ? snapZoom(library.uiZoom) : 1)` — the fork owns the interface-size policy, so Simple NEO follows the writer's choice while Pocket keeps the old rule |
-| 13 | `app.js` | the `DEVICE_LOOK` array | `'uiText'` beside `'uiZoom'` — the interface text size is each device's own |
-| 14 | `app.js` | in `applyFonts`, after the interface-size lines | `if (window.NeoExt && NeoExt.uiText) NeoExt.uiText(library);` — publishes the fork's text size |
-| 15 | `app.js` | in `applyDeviceLook`, the `DEVICE_LOOK` loop | `else if (k !== 'uiText') delete lib[k];` — a device whose stored look predates the key keeps the library's value instead of erasing it |
+| 12 | `app/menu.js` | in `applyFonts`, the `const uiZoom = …` line | `window.NeoExt && NeoExt.uiZoom ? NeoExt.uiZoom(library, true) : snapZoom(library.uiZoom)` — the fork owns the interface-size policy; NEO 2.0 keeps the writer's size in every mode |
+| 13 | `app/core.js` | the `DEVICE_LOOK` array | `'uiText'` beside `'uiZoom'` — the interface text size is each device's own |
+| 14 | `app/menu.js` | in `applyFonts`, after the interface-size lines | `if (window.NeoExt && NeoExt.uiText) NeoExt.uiText(library);` — publishes the fork's text size |
+| 15 | `app/core.js` | in `applyDeviceLook`, the `DEVICE_LOOK` loop | `else if (k !== 'uiText') delete lib[k];` — a device whose stored look predates the key keeps the library's value instead of erasing it |
+| 16 | `app/shelf.js` | in `requestPaint`, the `hasSecret` check | `if (!(await window.neo.hasSecret(provider))) return;` — adr-021: no cover-painting nudge, no library write |
 
-Rows 1, 4–15 exist today; 2 and 3 are added with the features that need them. `neo-ext/check-seams.js` asserts the seams that exist.
+Row 16 exists only because the fork quieted the cover-painting nudge (adr-021): `app/shelf.js`, in `requestPaint`, `if (!(await window.neo.hasSecret(provider))) return;` replaces upstream's toast. Rows 1, 4–16 exist today; 2 and 3 are added with the features that need them. `neo-ext/check-seams.js` asserts the seams that exist.
+
+NEO 2.0 split `app.js` into `app/*.js` and replaced Show More Features with per-feature Options, so the fork's seams moved with the code and `api.moreFeatures()` now answers "on for the desktop, off on Pocket": the fork's tools live beside NEO 2.0's features and show wherever they exist. The upstream merge that did this is `Merge upstream NEO 2.0.0 into the fork`.
 
 Right-click menus are Electron's, not the page's: renderer `preventDefault` cannot add to them, hence the `main.js` seam. Menu clicks send `{ type: 'neo-ext', … }` with `win.webContents.send('menu', …)`; `onMenu` in `app.js` is a chain of `if`s, so unknown types are ignored, and `boot.js` subscribes its own `window.neo.onMenu`.
 
@@ -391,7 +394,7 @@ Right-click menus are Electron's, not the page's: renderer `preventDefault` cann
 - i18n: plugin strings stay in `neo-ext/locales/`, translated by a small key-equals-English helper in `boot.js`. Do not add files to `scripts/i18n.js`'s scanner (it would drag fork strings into upstream's template).
 - Pocket: `scripts/pocket-www.js` copies a fixed file list only, so fork features stay desktop-only. If a feature must reach Pocket, add its files to that copy list and guard missing DOM.
 - Never inline script or use `eval` (CSP `script-src 'self'`); all disk access stays behind `window.neo`.
-- Simple NEO: menu items added through seam 6 carry `more: true`, **except** everyday ones a simple writer still needs (Backup Book…, Settings…); plugin tabs and buttons check `moreOn()` (through `api.js`) and stay hidden while it is off.
+- NEO 2.0 features: the fork's tools are not entries in upstream's `FEATURES` (they have no per-feature switch and no `pocket` entry), so they show on the desktop and stay out of Pocket. Plugin tabs and buttons still ask `api.moreFeatures()`, which is that rule in one place.
 - Lint covers `neo-ext/` (`npm run lint`). Tests for pure plugin logic go in new `scripts/*.test.js` files; don't edit existing tests, and keep the `// ---- … rules ----` marker pairs intact.
 
 ### The right-hand pane's width (adr-004)

@@ -532,22 +532,6 @@ test('the waiting line is focused for screen readers and draws no ring', async (
   mode = 'issues';
 });
 
-test('turning Simple NEO off mid-board closes it and discards a late answer', async () => {
-  mode = 'slowIssues';
-  await select('He stand in the midle of the pile of bodies. He wore white hat.');
-  await openWindow();
-  const before = await bodyText();
-  wc.send('menu', { type: 'moreFeatures', checked: false });
-  await waitFor(`library && library.moreFeatures === false`);
-  await waitFor(`!document.querySelector('.neo-grammar')`);
-  await tick(1200);
-  assert.equal(await js(`document.querySelectorAll('.neo-grammar-board').length`), 0);
-  assert.equal(await bodyText(), before);
-  wc.send('menu', { type: 'moreFeatures', checked: true });
-  await waitFor(`library && library.moreFeatures === true`);
-  await tick(300);
-});
-
 test('an empty answer retries once and then offers Try again', async () => {
   mode = 'empty';
   const before = grammarHits;
@@ -738,7 +722,7 @@ test('Settings has a Grammar tab with its own endpoint, model, key, and prompt',
     row.querySelector('.neo-ext-reset').click();
     return area.value;
   })()`);
-  assert.match(restored, /grammar checker/i, 'Restore default prompt puts the built-in text back');
+  assert.match(restored, /grammar checker/i, 'Restore default prompt puts the built-in text back; got ' + JSON.stringify(restored));
   await js(`(() => {
     const row = document.querySelector('[data-group="grammar"] [data-key="grammarPrompt"]');
     const area = row.querySelector('textarea');
@@ -769,17 +753,6 @@ test('saving the untouched default prompt keeps following NEO\'s prompt', async 
 
   const after = JSON.parse(fs.readFileSync(path.join(tmp, 'app', 'settings.json'), 'utf8'));
   assert.equal(after.grammar.prompt, '', 'an untouched default is stored empty, so NEO keeps owning it');
-});
-
-test('Simple NEO has no Grammar entry', async () => {
-  wc.send('menu', { type: 'moreFeatures', checked: false });
-  await waitFor(`library && library.moreFeatures === false`);
-  await tick(300);
-  await select('He stand in the midle of the pile of bodies. He wore white hat.');
-  assert.equal(await has(), false);
-  wc.send('menu', { type: 'moreFeatures', checked: true });
-  await waitFor(`library && library.moreFeatures === true`);
-  await tick(300);
 });
 
 async function main() {

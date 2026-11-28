@@ -374,19 +374,19 @@ test('Escape inside Records does not leave the book', async () => {
   assert.equal(after.book, true);
 });
 
-test('Simple NEO hides the tabs and the pane returns to Notes, keeping the file', async () => {
-  wc.send('menu', { type: 'moreFeatures', checked: false });
-  await waitFor(`library && library.moreFeatures === false`);
+test('the tabs are not behind a feature switch and the file is untouched', async () => {
+  // NEO 2.0 has per-feature Options and no Simple NEO; the fork's tabs stay
+  // wherever the fork runs, and a 2.0 feature switch does not take them away.
+  const before = fs.readFileSync(path.join(lib, 'records.json'), 'utf8');
+  await js(`setFeature('cards', false)`);
   await tick(300);
   const s = await viewState();
-  assert.equal(s.tabs, false);
-  assert.equal(s.records, false);
-  assert.equal(s.sticky, true);
-  assert.equal(fs.existsSync(path.join(lib, 'records.json')), true);
-  wc.send('menu', { type: 'moreFeatures', checked: true });
-  await waitFor(`library && library.moreFeatures === true`);
+  assert.equal(s.tabs, true);
+  assert.equal(s.records, true);
+  await js(`setFeature('cards', true)`);
   await tick(300);
   assert.equal((await viewState()).tabs, true);
+  assert.equal(fs.readFileSync(path.join(lib, 'records.json'), 'utf8'), before, 'the file is untouched');
 });
 
 test('records never change the chapter, save state, or structural undo', async () => {

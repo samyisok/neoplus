@@ -39,10 +39,10 @@ test('dictionaryStatus: a real answer passes through', async () => {
   assert.equal(res.headwords, 126597);
 });
 
-test('moreFeatures: not settled means simple NEO, never a throw', () => {
-  const api = load();
-  assert.equal(api.moreFeatures(), false);
-  assert.equal(api.spellLanguage(), '');
+test('moreFeatures: the fork is on for the desktop, off on Pocket', () => {
+  assert.equal(load().moreFeatures(), true);
+  assert.equal(load({ IS_POCKET: true }).moreFeatures(), false);
+  assert.equal(load().spellLanguage(), '');
 });
 
 test('chapterSnapshot: the open chapter, its place in the book, and its own title', () => {

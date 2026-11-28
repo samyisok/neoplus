@@ -212,29 +212,6 @@ test('replacing a chapter restores the tint on the new text', async () => {
   assert.ok(painted.includes('Long Chen'), 'the tint is on the new text, not detached nodes');
 });
 
-test('Simple NEO hides the eye, clears the tint, and cannot repaint it', async () => {
-  await js(`switchTab('manuscript')`);
-  await waitFor(`!!document.getElementById('records-eye') && !document.getElementById('records-eye').hidden`);
-  if (!(await recordsState()).eyeOn) await js(`document.getElementById('records-eye').click()`);
-  await tick(500);
-  assert.equal(await js(`CSS.highlights.has('neo-record-tag')`), true);
-  wc.send('menu', { type: 'moreFeatures', checked: false });
-  await waitFor(`library && library.moreFeatures === false`);
-  await tick(400);
-  assert.equal(await js(`document.getElementById('records-eye').hidden`), true);
-  assert.equal(await js(`document.getElementById('side-pane').classList.contains('neo-records-open')`), false);
-  assert.equal(await js(`CSS.highlights.has('neo-record-tag')`), false, 'Simple NEO clears the tint');
-  await js(`switchTab('notes')`);
-  await tick(200);
-  await js(`switchTab('manuscript')`);
-  await tick(400);
-  assert.equal(await js(`CSS.highlights.has('neo-record-tag')`), false, 'a tab switch cannot repaint it');
-  wc.send('menu', { type: 'moreFeatures', checked: true });
-  await waitFor(`library && library.moreFeatures === true`);
-  await tick(500);
-  assert.equal(await js(`CSS.highlights.has('neo-record-tag')`), true, 'the tint returns with the switch');
-});
-
 test('typing re-reads one chapter, not the whole book', async () => {
   await js(`switchTab('manuscript')`);
   await tick(200);

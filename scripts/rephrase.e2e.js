@@ -144,7 +144,7 @@ test('settings gain General and AI tabs with the local endpoint', async () => {
   await js(`NeoSettings.open()`);
   await waitFor(`!!document.querySelector('.neo-ext-tabs')`);
   const tabs = await js(`[...document.querySelectorAll('.neo-ext-tab')].map((b) => b.textContent)`);
-  assert.deepEqual(tabs, ['General', 'AI Rephrasing', 'AI Grammar']);
+  assert.deepEqual(tabs, ['General', 'AI Rephrasing', 'AI Grammar', 'AI Dictionary']);
   await js(`document.querySelector('.neo-ext-tab').focus()`);
   await js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`);
   await tick(150);
@@ -373,37 +373,6 @@ test('Rephrase does not open over another dialog', async () => {
   assert.equal(await js(`document.querySelectorAll('.neo-rephrase').length`), 0);
   await js(`document.querySelector('.neo-ext-cancel').click()`);
   await waitFor(`!document.querySelector('.neo-ext-settings')`);
-});
-
-test('turning Simple NEO off mid-window stops the flow', async () => {
-  await select('She was very tired and did not want to go on.');
-  await openWindow();
-  await waitFor(`[...document.querySelectorAll('.neo-rephrase-text')].filter((t) => !t.hidden).length >= 1`);
-  const before = await bodyText();
-  wc.send('menu', { type: 'moreFeatures', checked: false });
-  await waitFor(`library && library.moreFeatures === false`);
-  await tick(400);
-  const hitsWhenOff = hits;
-  await tick(700);
-  assert.equal(hits, hitsWhenOff, 'no further requests while the switch is off');
-  await js(`(() => { const b = [...document.querySelectorAll('.neo-rephrase-card')].find((x) => !x.querySelector('.neo-rephrase-text').hidden); b?.click(); })()`);
-  await tick(300);
-  assert.equal(await bodyText(), before, 'nothing was replaced');
-  assert.equal(await js(`document.querySelectorAll('.neo-rephrase').length`), 0);
-  wc.send('menu', { type: 'moreFeatures', checked: true });
-  await waitFor(`library && library.moreFeatures === true`);
-  await tick(300);
-});
-
-test('Simple NEO hides the AI tab and the menu item', async () => {
-  wc.send('menu', { type: 'moreFeatures', checked: false });
-  await waitFor(`library && library.moreFeatures === false`);
-  await tick(300);
-  await select('She was very tired and did not want to go on.');
-  assert.equal(await has(), false);
-  wc.send('menu', { type: 'moreFeatures', checked: true });
-  await waitFor(`library && library.moreFeatures === true`);
-  await tick(300);
 });
 
 /* runner */

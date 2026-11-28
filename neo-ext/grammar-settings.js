@@ -25,7 +25,7 @@
       model: String(values.grammarModel || '').trim(),
       // An untouched default is stored as empty, so a later improvement to NEO's
       // prompt reaches this writer instead of being pinned by the save.
-      prompt: compareForm(prompt) === compareForm(values.__defaultPrompt) ? '' : prompt,
+      prompt: compareForm(prompt) === compareForm(values.__grammarDefaultPrompt) ? '' : prompt,
       keyCleared: !!values.__keyTouched && !String(values.grammarKey || '').trim()
     };
   }
@@ -57,7 +57,7 @@
           // The field shows the prompt in force, so the writer can edit it; the
           // default text is kept apart so an untouched field still follows NEO.
           grammarPrompt: stored.prompt || (res && res.defaultPrompt) || '',
-          __defaultPrompt: (res && res.defaultPrompt) || '',
+          __grammarDefaultPrompt: (res && res.defaultPrompt) || '',
           grammarKey: '',
           __hasKey: !!(res && res.hasKey),
           __secure: res ? res.secureStorage !== false : true,
@@ -76,7 +76,7 @@
         { type: 'note', text: x('Leave the prompt empty to use the grammar prompt that ships with NEO. A key typed here is used only by Grammar.') },
         { key: 'grammarPrompt', type: 'textarea', label: 'Prompt', rows: 10,
           reset: 'Restore default prompt',
-          resetValue: (values) => values.__defaultPrompt || '' },
+          resetValue: (values) => values.__grammarDefaultPrompt || '' },
         { type: 'button', label: 'Test connection', run: async (values) => {
           let res = null;
           try { res = await bridge().testGrammar({ endpoint: values.grammarEndpoint, key: values.grammarKey }); } catch { res = null; }

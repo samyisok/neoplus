@@ -211,8 +211,10 @@
   }
 
   function moreFeatures() {
-    try { if (typeof moreOn === 'function') return !!moreOn(); } catch { /* fall through */ }
-    return false;
+    // NEO 2.0 has per-feature switches (featureOn) and no single "Show More
+    // Features" (upstream v2.0, adr-026 sync). The fork's tools are
+    // desktop-only, so they show wherever they exist; Pocket has none of them.
+    return !isPocket();
   }
 
   // A tag chip asks for every mention in the manuscript: switch to the

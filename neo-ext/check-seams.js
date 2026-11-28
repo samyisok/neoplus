@@ -22,19 +22,20 @@ const SEAMS = [
   ['main.js', [
     'NEO-EXT seam',
     'require(\'./neo-ext/main.js\').init({',
-    '.appMenu(template, { more: moreState, bookOpen: bookOpenState });',
+    '.appMenu(template, { more: true, bookOpen: bookOpenState });',
     '.backupDir(LIBRARY_DIR);',
     '.contextMenu(items, params, win);'
   ]],
-  ['app.js', [
-    'NEO-EXT seam',
+  ['app/core.js', ["'uiZoom', 'uiText'", "k !== 'uiText'"]],
+  ['app/editor.js', ['NeoExt.bookOpened(book)']],
+  ['app/shelf.js', ['NEO-EXT seam: adr-021']],
+  ['app/spellcheck.js', [
     'NeoExtApi.lookUpMenu(items, word)',
-    'window.NeoExtApi) window.NeoExtApi.lookUpChoice(choice, word)',
-    'NeoExt.bookOpened(book)',
-    'NeoExt.uiZoom(library, moreOn()) : (moreOn() ? snapZoom(library.uiZoom) : 1); /* NEO-EXT seam */',
-    'NeoExt.uiText(library)',
-    "'uiZoom', 'uiText'",
-    "k !== 'uiText'"
+    'window.NeoExtApi) window.NeoExtApi.lookUpChoice(choice, word)'
+  ]],
+  ['app/menu.js', [
+    'NeoExt.uiZoom(library, true) : snapZoom(library.uiZoom); /* NEO-EXT seam */',
+    'NeoExt.uiText(library)'
   ]]
 ];
 
@@ -42,10 +43,10 @@ const SEAMS = [
 // after the Look Up popup is rendered) is the bug they exist to avoid.
 function orderProblem(file, text) {
   if (file === 'main.js') {
-    const seam = text.indexOf('.appMenu(template, { more: moreState, bookOpen: bookOpenState });');
-    const built = text.indexOf('Menu.buildFromTemplate(simpleTemplate(template, moreState))');
+    const seam = text.indexOf('.appMenu(template, { more: true, bookOpen: bookOpenState });');
+    const built = text.indexOf('Menu.buildFromTemplate(featureTemplate(template, featuresState))');
     if (seam < 0 || built < 0) return 'ordering anchor missing: upstream moved buildMenu, re-place the appMenu seam';
-    return seam < built ? null : 'appMenu seam must sit before Menu.buildFromTemplate(simpleTemplate(...))';
+    return seam < built ? null : 'appMenu seam must sit before Menu.buildFromTemplate(featureTemplate(...))';
   }
   if (file === 'index.html') {
     const boot = text.indexOf('neo-ext/boot.js');
@@ -93,7 +94,7 @@ function orderProblem(file, text) {
     if (recordDetails > recordsList) return 'record-details.js must load before records-list.js';
     return null;
   }
-  if (file === 'app.js') {
+  if (file === 'app/spellcheck.js') {
     const add = text.indexOf('NeoExtApi.lookUpMenu(items, word)');
     const menu = text.indexOf('popMenu(e.clientX, e.clientY, items)');
     if (add < 0 || menu < 0) return 'ordering anchor missing: upstream moved the Look Up popup, re-place the seam';

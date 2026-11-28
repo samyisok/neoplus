@@ -286,14 +286,6 @@ test('a remote endpoint is refused in Settings', async () => {
   assert.equal(res.reason, 'host');
 });
 
-test('Simple NEO hides the capture', async () => {
-  const before = await js(`library.moreFeatures`);
-  await js(`library.moreFeatures = false`);
-  await pickWord('recieve');
-  assert.equal(await js(`NeoAiDictionary.has()`), false);
-  await js(`library.moreFeatures = ${JSON.stringify(before)}`);
-});
-
 test('a word in a footnote is captured with its own text', async () => {
   const ch = await storyId();
   const info = await js(`(() => {
