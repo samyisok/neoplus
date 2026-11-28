@@ -533,7 +533,7 @@ no behavior change. A change belongs in the owner named here, not in the facade:
 | Word context | `word-context.js` | `word-context-hooks.js` (phrase channel, feature captures, ghost gate) |
 | AI Dictionary | `ai-dictionary-main.js` | `ai-dictionary-settings-main.js` (settings, key chain) |
 | Inventory | `inventory.js` | `inventory-book-text.js`, `inventory-reconcile.js`, `inventory-log.js`, `inventory-modal.js` |
-| Backup (main process) | `neo-ext/main.js` | `backup-policy.js`, `backup-book.js`, `backup-handlers.js`, `lib/book-meta.js` |
+| Backup (main process) | `neo-ext/main.js` | `backup-policy.js`, `backup-book.js`, `backup-ipc.js`, `lib/book-meta.js` |
 | Settings dialog | `settings.js` | `settings-render.js` (control-type registry: path, text, checkbox, select, textarea, secret, profiles, zoom, button, note) |
 
 `index.html` loads each owner before its facade; `check-seams.js` asserts that

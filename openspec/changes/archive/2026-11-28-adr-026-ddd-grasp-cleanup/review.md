@@ -125,3 +125,33 @@ before pushing if a second opinion is wanted.
 **Evidence:** `npm test` 1005 pass / 0 fail; records 36, tags 12, inventory 30,
 sidepane 20, history 8, AI Dictionary 8 pass; grammar stays at its 31/2
 baseline; `check-seams` passes; `openspec validate --strict` passes.
+
+## DDD Verification — 2026-11-28 (post-archive review)
+
+**Scope:** commit `0d04e0f` and the review fixes in the working tree
+**Files changed:** 70
+**Findings:** 3 (all fixed)
+
+### Problems
+
+- [x] `neo-ext/lib/records-store.js:1` — God class (567 lines): validation, merge, read queries, commands, and facade in one module. Split the file shape and merge into `lib/records-schema.js`; the facade is now 338 lines, schema 278.
+- [x] `neo-ext/inventory.js:1` — God class (395 lines): pane, persistence queue, reconciler wiring, modal, log, and listeners. Split load/flush/retry into `inventory-state.js`; the pane is now 316 lines, state 113.
+- [x] `neo-ext/backup-handlers.js:1` — Ubiquitous language: `Handler` names a mechanism, not the backup's IPC surface. Renamed to `backup-ipc.js`.
+
+No anemic entities, domain logic in services, cross-aggregate object references, repository imports, infrastructure annotations, or direct cross-aggregate calls were found. The record aggregate still owns its invariants; schema and mutation modules are collaborators.
+
+## GRASP Verification — 2026-11-28 (post-archive review)
+
+**Scope:** commit `0d04e0f` and the review fixes in the working tree
+**Files changed:** 70
+**Findings:** 3 (2 fixed, 1 accepted)
+
+### Problems
+
+- [x] `neo-ext/lib/records-store.js:1` — Low cohesion and Information Expert: one module both validated the file and ran commands. `records-schema.js` now owns shape and merge; the store keeps the aggregate commands.
+- [x] `neo-ext/inventory.js:1` — Low cohesion: persistence lived beside rendering. `inventory-state.js` owns the read, the pending-save map, and the retry; the pane renders.
+- [ ] `neo-ext/records-actions.js:15` — High coupling: the factory names 18 collaborators. Accepted: it is the controller's command table wired once at construction, it imports nothing, and grouping the names into facades would rename the same coupling without removing it.
+
+No missing polymorphism remains: the Settings dialog renders through a type registry instead of the old `if` chain. No class performs work on data owned by another; domain rules stay with the store, ledger, tags, and profiles.
+
+**Fixes verified:** `npm test` 1005 pass / 0 fail; records 36/36; inventory 30/30; `check-seams` passes; oxlint clean on every changed fork file.
