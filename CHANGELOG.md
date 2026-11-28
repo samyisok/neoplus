@@ -5,6 +5,32 @@ the change does, how to use it, and what to know before relying on it, and names
 the archived OpenSpec change that holds its proposal, spec delta, and review under
 `openspec/changes/archive/`. Newest first.
 
+## ADR-028: Merge upstream NEO 2.0.0
+`2026-11-28-adr-028-sync-upstream-2-0`
+
+The fork now sits on upstream NEO **2.0.0** instead of a rewritten copy of 1.6.3.
+The merge brings 646 upstream commits across 140 files: the window is split into
+`app/*.js`, Show More Features becomes per-feature **Options**, LitRPG boxes,
+Danish and Ukrainian spellcheck, the 2.0 Pocket, and the 2.0 paperback work. The
+merge base is now real upstream history, so the next release merges normally
+instead of confusing GitHub with 646 commits behind.
+
+**How to use:** nothing changes for a writer. Every fork tool (Records,
+Inventory, History, Rephrase, Grammar, AI Dictionary, the offline Dictionary and
+Thesaurus, the resizable pane, Interface Size and Interface text) is on the
+desktop, beside 2.0's own features. The first launch of a pre-2.0 library runs
+upstream's one-time Options setup: Show More Features on becomes every feature
+on, off becomes every feature off with simple NEO's quiet defaults.
+
+**Good to know:** the version is `2.0.0+fork.28`. The seams moved with the split
+(`app/core.js`, `app/editor.js`, `app/menu.js`, `app/shelf.js`,
+`app/spellcheck.js`), and `neo-ext/check-seams.js` asserts the new paths. The
+preload bridge now loads before `window.neo`, because upstream's test reads the
+last exposed object. Simple NEO no longer exists, so its fork e2e cases are
+replaced by checks that a 2.0 feature switch does not hide the fork's panes. No
+library file, book, sidecar, or settings key changes. Upstream 2.0's own lint
+violations are left alone; no upstream file was reformatted for the fork.
+
 ## ADR-027: AI Dictionary word forms
 `2026-11-28-adr-027-ai-dictionary-word-forms`
 
