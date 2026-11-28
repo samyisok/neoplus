@@ -235,7 +235,7 @@ function writeLibrary(lib = library) {
 // library's copy is the last device's, so a device opening the library for
 // the first time starts out the way the writer last had it, and from then on
 // keeps its own.
-const DEVICE_LOOK = ['pageTheme', 'uiBright', 'uiBrightAside', 'uiZoom', 'editorFontSize', 'typewriter', 'nbspMarks', 'focus', 'posMode', 'outlineView', 'vimKeys', 'pagedView', 'twoPageView', 'pageWidth'];
+const DEVICE_LOOK = ['pageTheme', 'uiBright', 'uiBrightAside', 'uiZoom', 'uiText', 'editorFontSize', 'typewriter', 'nbspMarks', 'focus', 'posMode', 'outlineView', 'vimKeys', 'pagedView', 'twoPageView', 'pageWidth']; /* NEO-EXT seam */
 const DEVICE_LOOK_KEY = 'neo-device-look';
 const EDITOR_SIZE_MIN = 8;
 const EDITOR_SIZE_MAX = 22;
@@ -256,7 +256,7 @@ function applyDeviceLook(lib) {
   if (!mine || typeof mine !== 'object') { rememberDeviceLook(lib); return lib; }
   for (const k of DEVICE_LOOK) {
     if (mine[k] !== undefined) lib[k] = mine[k];
-    else delete lib[k];
+    else if (k !== 'uiText') delete lib[k]; /* NEO-EXT seam */
   }
   return lib;
 }

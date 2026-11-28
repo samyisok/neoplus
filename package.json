@@ -62,7 +62,6 @@
     },
     "mac": {
       "category": "public.app-category.productivity",
-      "artifactName": "${productName}-${env.NEO_FORK_VERSION}-${arch}.${ext}",
       "target": [
         {
           "target": "dmg",
@@ -103,7 +102,6 @@
       ]
     },
     "linux": {
-      "artifactName": "${productName}-${env.NEO_FORK_VERSION}-${arch}.${ext}",
       "target": [
         {
           "target": "AppImage",

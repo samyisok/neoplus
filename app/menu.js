@@ -47,10 +47,11 @@ function applyFonts() {
   // chooses in the View menu
   applyBright();
   // View → Interface Size: everything but the page, in tenths (#364)
-  const uiZoom = snapZoom(library.uiZoom);
+  const uiZoom = window.NeoExt && NeoExt.uiZoom ? NeoExt.uiZoom(library, true) : snapZoom(library.uiZoom); /* NEO-EXT seam */
   document.documentElement.style.setProperty('--ui-zoom', uiZoom);
   document.documentElement.classList.toggle('ui-zoomed', uiZoom > 1);
   if (window.neo.uiZoomState) window.neo.uiZoomState(uiZoom);
+  if (window.NeoExt && NeoExt.uiText) NeoExt.uiText(library); /* NEO-EXT seam */
   const size = Math.min(EDITOR_SIZE_MAX, Math.max(EDITOR_SIZE_MIN, library.editorFontSize || 17));
   document.documentElement.style.setProperty('--editor-size', size + 'px');
   applyPageZoom();
