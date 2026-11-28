@@ -107,6 +107,10 @@ function load({ modal = null } = {}) {
   context.window = context;
   vm.createContext(context);
   vm.runInContext(
+    fs.readFileSync(path.join(__dirname, '..', 'neo-ext', 'ai-dictionary-forms-view.js'), 'utf8'),
+    context
+  );
+  vm.runInContext(
     fs.readFileSync(path.join(__dirname, '..', 'neo-ext', 'ai-dictionary-window.js'), 'utf8'),
     context
   );
