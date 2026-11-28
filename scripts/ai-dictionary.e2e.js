@@ -50,6 +50,11 @@ require('../main.js');
 let wc;
 let base = '';
 let mode = 'candidates';
+let formsMode = 'ok';
+let formsCalls = 0;
+let defCalls = 0;
+let lastFormsUser = '';
+let lastDefUser = '';
 const js = (code) => wc.executeJavaScript(code, true);
 const tick = (ms = 40) => new Promise((resolve) => setTimeout(resolve, ms));
 const storyId = () => js(`book.chapterOrder.filter((c) => isStory(c))[0]`);
@@ -60,6 +65,12 @@ const MANY = [
   '{"word":"relieve","pos":"verb","definition":"To ease a burden.","synonyms":["ease"]}'
 ].join('\n');
 const ONE = '{"word":"receive","pos":"verb","definition":"To take something given or sent.","synonyms":["accept"],"example":"She received the letter."}';
+const FALL_ONE = '{"word":"fall","pos":"verb","definition":"To drop down.","synonyms":[]}';
+const FORMS = [
+  '{"word":"fall","label":"base","pos":"verb","example":"Leaves fall in October."}',
+  '{"word":"fell","label":"past","pos":"verb","example":"She fell on the ice."}',
+  '{"word":"fallen","label":"past participle","pos":"verb","example":"The snow had fallen all night."}'
+].join('\n');
 
 const server = http.createServer((req, res) => {
   if (req.url.endsWith('/models')) {
@@ -67,9 +78,26 @@ const server = http.createServer((req, res) => {
     res.end('{"data":[]}');
     return;
   }
-  req.on('data', () => {});
+  let body = '';
+  req.on('data', (chunk) => { body += chunk; });
   req.on('end', () => {
-    const content = mode === 'none' ? 'NONE' : mode === 'single' ? ONE : MANY;
+    let parsed = null;
+    try { parsed = JSON.parse(body); } catch { parsed = null; }
+    const user = parsed && Array.isArray(parsed.messages)
+      ? (parsed.messages.find((message) => message.role === 'user') || {}).content || ''
+      : '';
+    if (user.includes('<pos>')) {
+      formsCalls += 1;
+      lastFormsUser = user;
+      if (formsMode === 'fail') { res.writeHead(500); res.end('{}'); return; }
+      const forms = formsMode === 'prose' ? 'The forms are fall and fell.' : FORMS;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ message: { content: forms } }] }));
+      return;
+    }
+    defCalls += 1;
+    lastDefUser = user;
+    const content = mode === 'none' ? 'NONE' : mode === 'fall' ? FALL_ONE : mode === 'single' ? ONE : MANY;
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ choices: [{ message: { content } }] }));
   });
@@ -122,8 +150,24 @@ const awaitReady = async () => {
   return false;
 };
 
-const openFromMenu = async () => {
-  wc.send('menu', { type: 'neo-ext', action: 'ai-dictionary-open', word: 'recieve' });
+const awaitForms = async () => {
+  for (let i = 0; i < 60; i++) {
+    if (await js(`!!document.querySelector('.neo-ext-aidict-form')`)) return true;
+    await tick(50);
+  }
+  return false;
+};
+
+const awaitSelector = async (selector) => {
+  for (let i = 0; i < 60; i++) {
+    if (await js(`!!document.querySelector(${JSON.stringify(selector)})`)) return true;
+    await tick(50);
+  }
+  return false;
+};
+
+const openFromMenu = async (word = 'recieve') => {
+  wc.send('menu', { type: 'neo-ext', action: 'ai-dictionary-open', word });
   if (!(await awaitDialog('.neo-ext-aidict'))) return false;
   return awaitReady();
 };
@@ -292,6 +336,76 @@ test('the chapter and book.json are unchanged by a lookup', async () => {
 });
 
 /* ---------- runner ---------- */
+
+
+test('forms arrive for the viewed candidate, with one example each', async () => {
+  mode = 'fall';
+  formsMode = 'ok';
+  formsCalls = 0;
+  defCalls = 0;
+  lastFormsUser = '';
+  lastDefUser = '';
+  assert.equal(await pickWord('fell'), 'fell');
+  assert.equal(await openFromMenu('fell'), true);
+  assert.equal(await awaitForms(), true);
+  const forms = await js(`(() => {
+    const el = document.querySelector('.neo-ext-aidict-forms');
+    return {
+      words: [...el.querySelectorAll('.neo-ext-aidict-form-word')].map((n) => n.textContent),
+      labels: [...el.querySelectorAll('.neo-ext-aidict-form-label')].map((n) => n.textContent),
+      examples: [...el.querySelectorAll('.neo-ext-aidict-form-ex')].map((n) => n.textContent)
+    };
+  })()`);
+  assert.deepEqual(forms.words, ['fall', 'fell', 'fallen']);
+  assert.deepEqual(forms.labels, ['base', 'past', 'past participle']);
+  assert.match(forms.examples[1], /She fell on the ice/);
+  assert.equal(formsCalls, 1);
+  assert.equal(defCalls >= 1, true);
+  assert.match(lastFormsUser, /<word>\nfall\n<\/word>/);
+  assert.equal(lastFormsUser.includes('<context>'), false);
+  assert.match(lastDefUser, /She did not fell the letter/);
+  await pressed('Escape');
+});
+
+test('a failed forms request keeps the definitions and retries from its section', async () => {
+  mode = 'fall';
+  formsMode = 'fail';
+  formsCalls = 0;
+  await pickWord('fell');
+  assert.equal(await openFromMenu('fell'), true);
+  assert.equal(await awaitSelector('.neo-ext-aidict-forms-retry'), true);
+  const held = await js(`(() => {
+    const el = document.querySelector('.neo-ext-aidict');
+    return {
+      defs: el.querySelectorAll('.neo-ext-aidict-def').length,
+      message: el.querySelector('.neo-ext-aidict-forms .neo-ext-aidict-forms-status').textContent
+    };
+  })()`);
+  assert.equal(held.defs > 0, true);
+  assert.match(held.message, /could not be loaded/);
+  formsMode = 'ok';
+  await js(`document.querySelector('.neo-ext-aidict-forms-retry').click()`);
+  assert.equal(await awaitForms(), true);
+  assert.equal(formsCalls, 2);
+  await pressed('Escape');
+});
+
+test('returning to a candidate does not ask for its forms twice', async () => {
+  mode = 'candidates';
+  formsMode = 'ok';
+  formsCalls = 0;
+  assert.equal(await pickWord('recieve'), 'recieve');
+  assert.equal(await openFromMenu(), true);
+  await js(`document.querySelector('.neo-ext-aidict-candidate').click()`);
+  assert.equal(await awaitForms(), true);
+  assert.equal(formsCalls, 1);
+  await js(`document.querySelector('.neo-ext-aidict-back').click()`);
+  await js(`document.querySelector('.neo-ext-aidict-candidate').click()`);
+  await tick(200);
+  assert.equal(formsCalls, 1);
+  assert.equal(await awaitForms(), true);
+  await pressed('Escape');
+});
 
 async function main() {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', () => {

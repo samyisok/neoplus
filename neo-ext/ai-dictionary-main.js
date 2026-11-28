@@ -11,6 +11,8 @@ const crypto = require('crypto');
 const client = require('./llm-client.js');
 const promptRules = require('./lib/dictionary-prompt.js');
 const answerRules = require('./lib/dictionary-answer.js');
+const formsPrompt = require('./lib/dictionary-forms-prompt.js');
+const formsAnswer = require('./lib/dictionary-forms-answer.js');
 const configRules = require('./lib/dictionary-config.js');
 const settingsRules = require('./ai-dictionary-settings-main.js');
 const { t } = require('../i18n.js');
@@ -20,6 +22,9 @@ const MAX_SESSIONS = 8;
 // A dictionary answer can hold five candidates with several senses each. The
 // client's 30-second default is too short for a 4B on a laptop.
 const TIMEOUT = 90 * 1000;
+// Twelve forms with examples need more room than a quiet default but far less
+// than the definitions answer.
+const FORMS_MAX_TOKENS = 1000;
 const MAX_KEY = settingsRules.MAX_KEY;
 
 let deps = null;
@@ -138,10 +143,49 @@ async function runOne(session, payload) {
   return fail('unreadable');
 }
 
+async function runForms(session, payload) {
+  const word = trim(payload && payload.word);
+  if (!word) return fail('empty');
+  // The forms prompt takes one word; a phrase could never be a candidate.
+  if (word.length > formsPrompt.MAX_WORD || /\s/.test(word)) return fail('limits');
+  const pos = formsPrompt.cleanPos(payload && payload.pos, Number.MAX_SAFE_INTEGER);
+  if (!pos.length || pos.length > formsPrompt.MAX_POS) return fail('limits');
+  const definition = trim(payload && payload.definition);
+  if (definition.length > formsPrompt.MAX_DEFINITION) return fail('limits');
+
+  const messages = formsPrompt.formsMessages({ word, pos, definition });
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const answer = await client.postChat({
+      endpoint: session.endpoint,
+      model: session.model,
+      key: keyOf(),
+      system: messages.system,
+      user: messages.user,
+      temperature: 0,
+      maxTokens: FORMS_MAX_TOKENS,
+      timeoutMs: deps.timeoutMs || TIMEOUT,
+      lookup: deps.lookup,
+      signal: session.controller ? session.controller.signal : undefined,
+      logReason
+    });
+    if (!answer.ok) {
+      if (answer.reason === 'empty' && attempt === 0) continue;
+      return answer;
+    }
+    const parsed = formsAnswer.parse(answer.text, { pos });
+    if (!parsed.ok) continue;
+    if (parsed.none) return { ok: true, none: true, forms: [] };
+    return { ok: true, none: false, forms: parsed.forms };
+  }
+  return fail('unreadable');
+}
+
 function run(payload, owner) {
   const held = take(payload, owner);
   if (!held.session) return Promise.resolve(held);
-  return runOne(held.session, payload).finally(() => {
+  const work = payload && payload.kind === 'forms' ? runForms : runOne;
+  return work(held.session, payload).finally(() => {
     held.session.busy = false;
     held.session.controller = null;
   });
@@ -231,5 +275,5 @@ function init(dependencies, ipcMain) {
 module.exports = {
   init, create, start, run, end, menuItem,
   getSettings, validateSettings, saveSettings, testConnection, settingsReadable,
-  SESSION_TTL, MAX_SESSIONS, TIMEOUT, MAX_KEY, sessions
+  SESSION_TTL, MAX_SESSIONS, TIMEOUT, FORMS_MAX_TOKENS, MAX_KEY, sessions
 };

@@ -252,3 +252,94 @@ test('ai-dictionary-window: a late answer after close does nothing', () => {
   assert.equal(h.body.children.length, 0);
   assert.equal(byClass(h.body, 'neo-ext-aidict-candidate').length, 0);
 });
+
+test('forms: an entry asks once for the viewed candidate and shows a loading line', () => {
+  const h = load();
+  const calls = [];
+  const view = h.context.NeoAiDictionaryWindow.open({ word: 'fell', editor: h.editor, onForms: (payload) => calls.push(payload) });
+  view.setResult({ word: 'fell', candidates: [{ word: 'fall', senses: [{ pos: 'verb', definition: 'To drop down.', synonyms: [] }] }] });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].word, 'fall');
+  assert.deepEqual(calls[0].pos, ['verb']);
+  assert.equal(calls[0].definition, 'To drop down.');
+  assert.equal(typeof calls[0].key, 'string');
+  const sections = byClass(h.body, 'neo-ext-aidict-forms');
+  assert.equal(sections.length, 1);
+  assert.match(sections[0].textContent, /Looking up the forms/);
+});
+
+test('forms: rows show the word, label, and example as text, base first', () => {
+  const h = load();
+  const calls = [];
+  const view = h.context.NeoAiDictionaryWindow.open({ word: 'fell', editor: h.editor, onForms: (payload) => calls.push(payload) });
+  view.setResult({ word: 'fell', candidates: [{ word: 'fall', senses: [{ pos: 'verb', definition: 'To drop down.', synonyms: [] }] }] });
+  view.setForms(calls[0].key, { ok: true, forms: [
+    { word: 'fall', label: 'base', pos: 'verb', example: 'Leaves fall in October.' },
+    { word: 'fell', label: 'past', pos: 'verb', example: 'She fell on the ice.' }
+  ] });
+  const section = byClass(h.body, 'neo-ext-aidict-forms')[0];
+  assert.match(section.textContent, /Forms/);
+  assert.match(section.textContent, /fall/);
+  assert.match(section.textContent, /fell/);
+  assert.match(section.textContent, /past/);
+  assert.match(section.textContent, /She fell on the ice\./);
+  assert.equal(byClass(h.body, 'neo-ext-aidict-form').length, 2);
+});
+
+test('forms: no further forms keeps the base row and says so', () => {
+  const h = load();
+  const calls = [];
+  const view = h.context.NeoAiDictionaryWindow.open({ word: 'however', editor: h.editor, onForms: (payload) => calls.push(payload) });
+  view.setResult({ word: 'however', candidates: [{ word: 'however', senses: [{ pos: 'adverb', definition: 'In whatever way.', synonyms: [] }] }] });
+  view.setForms(calls[0].key, { ok: true, none: true, forms: [] });
+  const section = byClass(h.body, 'neo-ext-aidict-forms')[0];
+  assert.match(section.textContent, /however/);
+  assert.match(section.textContent, /No other forms were found\./);
+});
+
+test('forms: a failure offers its own Try again and asks again', () => {
+  const h = load();
+  const calls = [];
+  const view = h.context.NeoAiDictionaryWindow.open({ word: 'fell', editor: h.editor, onForms: (payload) => calls.push(payload) });
+  view.setResult({ word: 'fell', candidates: [{ word: 'fall', senses: [{ pos: 'verb', definition: 'To drop down.', synonyms: [] }] }] });
+  view.setForms(calls[0].key, { ok: false, reason: 'unreadable' });
+  const retry = byClass(h.body, 'neo-ext-aidict-forms-retry')[0];
+  assert.ok(retry, 'the retry button is rendered');
+  assert.match(byClass(h.body, 'neo-ext-aidict-forms')[0].textContent, /could not be loaded/);
+  retry.click();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].word, 'fall');
+});
+
+test('forms: a cached candidate is not asked for twice', () => {
+  const h = load();
+  const calls = [];
+  const view = h.context.NeoAiDictionaryWindow.open({ word: 'fell', editor: h.editor, onForms: (payload) => calls.push(payload) });
+  const candidate = { word: 'fall', senses: [{ pos: 'verb', definition: 'To drop down.', synonyms: [] }] };
+  view.setResult({ word: 'fell', candidates: [candidate] });
+  view.setForms(calls[0].key, { ok: true, forms: [{ word: 'fell', label: 'past', pos: 'verb' }] });
+  view.setResult({ word: 'fell', candidates: [candidate] });
+  assert.equal(calls.length, 1);
+  assert.match(byClass(h.body, 'neo-ext-aidict-forms')[0].textContent, /fell/);
+});
+
+test('forms: the key includes the parts of speech', () => {
+  const h = load();
+  const view = h.context.NeoAiDictionaryWindow.open({ word: 'lead', editor: h.editor });
+  assert.notEqual(view.formsKey('lead', ['noun']), view.formsKey('lead', ['verb']));
+  assert.equal(view.formsKey('Lead', ['verb']), view.formsKey('lead', ['verb']));
+});
+
+test('forms: markup stays text and a late answer for another key is ignored', () => {
+  const h = load();
+  const calls = [];
+  const view = h.context.NeoAiDictionaryWindow.open({ word: 'fell', editor: h.editor, onForms: (payload) => calls.push(payload) });
+  view.setResult({ word: 'fell', candidates: [{ word: 'fall', senses: [{ pos: 'verb', definition: 'To drop down.', synonyms: [] }] }] });
+  view.setForms('other|noun', { ok: true, forms: [{ word: 'secret', label: 'plural', pos: 'noun' }] });
+  assert.equal(byClass(h.body, 'neo-ext-aidict-forms')[0].textContent.includes('secret'), false);
+  view.setForms(calls[0].key, { ok: true, forms: [{ word: 'fell', label: '<i>past</i>', pos: 'verb', example: '&amp; more' }] });
+  const section = byClass(h.body, 'neo-ext-aidict-forms')[0];
+  assert.match(section.textContent, /<i>past<\/i>/);
+  assert.match(section.textContent, /&amp; more/);
+  assert.equal(byTag(section, 'i').length, 0);
+});

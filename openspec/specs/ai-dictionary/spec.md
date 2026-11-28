@@ -4,7 +4,8 @@
 Lets a writer look up a word that NEO's bundled dictionary cannot help with — a
 misspelling, an uncommon spelling, or a rare inflection — by asking the local
 language model for the closest words that fit the sentence, then reading the
-senses, parts of speech, and synonyms of the word they choose.
+senses, parts of speech, and synonyms of the word they choose, together with the
+forms of that word and one example of each.
 
 ## Requirements
 
