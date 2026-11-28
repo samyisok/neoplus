@@ -69,7 +69,7 @@ function load({ dictionaryAvailable = true, thesaurusAvailable = true } = {}) {
   context.window = context;
   context.getSelection = () => ({ rangeCount: 0, isCollapsed: true, toString: () => '' });
   vm.createContext(context);
-  for (const name of ['word-context.js', 'dictionary.js', 'thesaurus.js']) vm.runInContext(read(name), context);
+  for (const name of ['word-context-hooks.js', 'word-context.js', 'dictionary.js', 'thesaurus.js']) vm.runInContext(read(name), context);
   return {
     context,
     calls,

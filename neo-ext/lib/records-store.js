@@ -28,11 +28,64 @@
     if (!rules || typeof rules.cleanProfile !== 'function') throw new Error('records-store needs record-profiles.js');
     return rules;
   })();
+  // Ordering is one owner too: touch and the two tiebreaks.
+  const orderRules = (() => {
+    let rules = null;
+    try { if (typeof require === 'function') rules = require('./records-order.js'); } catch { /* browser */ }
+    if (!rules && typeof globalThis !== 'undefined') rules = globalThis.NeoRecordsOrder;
+    if (!rules || typeof rules.touch !== 'function') throw new Error('records-store needs records-order.js');
+    return rules;
+  })();
   const FORMAT = 1;
   const MAX_TITLE = 200;
   const MAX_BODY = 100000;
   const MAX_FUTURE = 60000;
   const MAX_ITEMS = 20000;
+
+  // Folder name rules and the delete-and-re-home step have their own owner.
+  const folderRules = (() => {
+    let rules = null;
+    try { if (typeof require === 'function') rules = require('./records-folders.js'); } catch { /* browser */ }
+    if (!rules && typeof globalThis !== 'undefined') rules = globalThis.NeoRecordsFolders;
+    if (!rules || typeof rules.create !== 'function') throw new Error('records-store needs records-folders.js');
+    return rules;
+  })();
+  const tagMutationRules = (() => {
+    let rules = null;
+    try { if (typeof require === 'function') rules = require('./records-tag-mutations.js'); } catch { /* browser */ }
+    if (!rules && typeof globalThis !== 'undefined') rules = globalThis.NeoRecordsTagMutations;
+    if (!rules || typeof rules.create !== 'function') throw new Error('records-store needs records-tag-mutations.js');
+    return rules;
+  })();
+  const profileMutationRules = (() => {
+    let rules = null;
+    try { if (typeof require === 'function') rules = require('./records-profile-mutations.js'); } catch { /* browser */ }
+    if (!rules && typeof globalThis !== 'undefined') rules = globalThis.NeoRecordsProfileMutations;
+    if (!rules || typeof rules.create !== 'function') throw new Error('records-store needs records-profile-mutations.js');
+    return rules;
+  })();
+  const folderOps = folderRules.create({
+    maxTitle: MAX_TITLE,
+    newFolder,
+    findFolder,
+    sortStore,
+    touch: orderRules.touch
+  });
+  const tagOps = tagMutationRules.create({
+    findRecord,
+    touch: orderRules.touch,
+    rules: tagRules
+  });
+  const profileOps = profileMutationRules.create({
+    rules: profileRules,
+    newId: cryptoId,
+    findRecord,
+    findProfile,
+    profilesOf,
+    activeProfiles,
+    sortStore,
+    touch: orderRules.touch
+  });
 
   function empty() {
     return { format: FORMAT, folders: [], records: [], profiles: [] };
@@ -147,15 +200,12 @@
   // The visible list orders each group newest-first; stored order stays title
   // based for the other record scans.
   function sortByModified(records) {
-    return [...(Array.isArray(records) ? records : [])].sort((a, b) =>
-      (Number(b.modifiedAt) || 0) - (Number(a.modifiedAt) || 0)
-      || String(a.title || '').localeCompare(String(b.title || ''))
-      || String(a.id || '').localeCompare(String(b.id || '')));
+    return orderRules.sortByModified(records);
   }
 
   function sortStore(store) {
-    store.folders.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-    store.records.sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+    store.folders.sort(orderRules.byNameThenId);
+    store.records.sort(orderRules.byTitleThenId);
     if (Array.isArray(store.profiles)) profileRules.sortProfiles(store.profiles);
     return store;
   }
@@ -330,11 +380,11 @@
   }
 
   function activeFolders(store) {
-    return (store.folders || []).filter((f) => !f.deletedAt).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    return (store.folders || []).filter((f) => !f.deletedAt).sort(orderRules.byNameThenId);
   }
 
   function activeRecords(store) {
-    return (store.records || []).filter((r) => !r.deletedAt).sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+    return (store.records || []).filter((r) => !r.deletedAt).sort(orderRules.byTitleThenId);
   }
 
   function activeProfiles(store) {
@@ -390,42 +440,12 @@
     return out;
   }
 
-  function addTag(store, id, text, now = Date.now()) {
-    const record = findRecord(store, id);
-    if (!record) return { ok: false, reason: 'missing' };
-    const clean = tagRules.normalizeTag(text);
-    if (!clean) return { ok: false, reason: 'tag' };
-    if (clean.length > tagRules.MAX_TAG) return { ok: false, reason: 'long' };
-    const key = tagRules.tagKey(clean);
-    if (!Array.isArray(record.tags)) record.tags = [];
-    const active = record.tags.filter((tag) => !tag.removedAt).length;
-    const existing = record.tags.find((tag) => tagRules.tagKey(tag.text) === key);
-    if (existing) {
-      if (!existing.removedAt) return { ok: true, existing: true };
-      if (active >= tagRules.MAX_TAGS) return { ok: false, reason: 'many' };
-      existing.text = clean;
-      existing.at = now;
-      existing.removedAt = 0;
-      record.modifiedAt = now;
-      return { ok: true };
-    }
-    if (active >= tagRules.MAX_TAGS) return { ok: false, reason: 'many' };
-    record.tags.push({ text: clean, at: now, removedAt: 0 });
-    record.tags.sort((a, b) => a.text.localeCompare(b.text));
-    record.modifiedAt = now;
-    return { ok: true };
+  function addTag(store, id, text, now) {
+    return tagOps.addTag(store, id, text, now);
   }
 
-  function removeTag(store, id, text, now = Date.now()) {
-    const record = findRecord(store, id);
-    if (!record) return { ok: false, reason: 'missing' };
-    const key = tagRules.tagKey(text);
-    if (!key) return { ok: false, reason: 'tag' };
-    const tag = (record.tags || []).find((x) => !x.removedAt && tagRules.tagKey(x.text) === key);
-    if (!tag) return { ok: false, reason: 'missing' };
-    tag.removedAt = now;
-    record.modifiedAt = now;
-    return { ok: true };
+  function removeTag(store, id, text, now) {
+    return tagOps.removeTag(store, id, text, now);
   }
 
   function findRecord(store, id) {
@@ -474,7 +494,7 @@
     if (clean === record.title) return { ok: true };
     record.title = clean;
     record.titleAt = now;
-    record.modifiedAt = now;
+    orderRules.touch(record, now);
     sortStore(store);
     return { ok: true };
   }
@@ -487,7 +507,7 @@
     if (text === record.body) return { ok: true };
     record.body = text;
     record.bodyAt = now;
-    record.modifiedAt = now;
+    orderRules.touch(record, now);
     return { ok: true };
   }
 
@@ -498,124 +518,40 @@
     if ((record.folderId || null) === target) return { ok: true };
     record.folderId = target;
     record.folderAt = now;
-    record.modifiedAt = now;
+    orderRules.touch(record, now);
     return { ok: true };
   }
 
-  function duplicateProfileName(store, name, exceptId) {
-    const key = profileRules.profileKey(name);
-    if (!key || profileRules.isReserved(name)) return true;
-    return activeProfiles(store).some((p) => p.id !== exceptId && profileRules.profileKey(p.name) === key);
+  function addProfile(store, name, now) {
+    return profileOps.addProfile(store, name, now);
   }
 
-  function addProfile(store, name, now = Date.now()) {
-    const clean = profileRules.normalizeName(name);
-    if (!clean || clean.length > profileRules.MAX_NAME || duplicateProfileName(store, clean)) {
-      return { ok: false, reason: 'name' };
-    }
-    if (profilesOf(store).length >= profileRules.MAX_PROFILE_ROWS) return { ok: false, reason: 'rows' };
-    if (!profileRules.canAddProfile(profilesOf(store))) return { ok: false, reason: 'many' };
-    const profile = {
-      id: cryptoId(),
-      name: clean,
-      nameAt: now,
-      createdAt: now,
-      deletedAt: 0
-    };
-    if (!Array.isArray(store.profiles)) store.profiles = [];
-    store.profiles.push(profile);
-    sortStore(store);
-    return { ok: true, profile };
+  function renameProfile(store, id, name, now) {
+    return profileOps.renameProfile(store, id, name, now);
   }
 
-  function renameProfile(store, id, name, now = Date.now()) {
-    const profile = findProfile(store, id);
-    const clean = profileRules.normalizeName(name);
-    if (!profile) return { ok: false, reason: 'missing' };
-    if (!clean || clean.length > profileRules.MAX_NAME || duplicateProfileName(store, clean, id)) {
-      return { ok: false, reason: 'name' };
-    }
-    profile.name = clean;
-    profile.nameAt = now;
-    sortStore(store);
-    return { ok: true };
+  function deleteProfile(store, id, now) {
+    return profileOps.deleteProfile(store, id, now);
   }
 
-  function deleteProfile(store, id, now = Date.now()) {
-    const profile = findProfile(store, id);
-    if (!profile) return { ok: false, reason: 'missing' };
-    profile.deletedAt = now;
-    return { ok: true };
+  function addProfileToRecord(store, recordId, profileId, now) {
+    return profileOps.addProfileToRecord(store, recordId, profileId, now);
   }
 
-  function addProfileToRecord(store, recordId, profileId, now = Date.now()) {
-    const record = findRecord(store, recordId);
-    if (!record) return { ok: false, reason: 'missing' };
-    if (!findProfile(store, profileId)) return { ok: false, reason: 'profile' };
-    if (!Array.isArray(record.profiles)) record.profiles = [];
-    const existing = record.profiles.find((m) => m.id === profileId);
-    if (existing && !existing.removedAt) return { ok: true, existing: true };
-    const live = profileRules.activeMemberships(record, profileRules.activeProfileIds(profilesOf(store)));
-    if (live.length >= profileRules.MAX_PROFILES_PER_RECORD) return { ok: false, reason: 'many' };
-    if (existing) {
-      existing.at = now;
-      existing.removedAt = 0;
-    } else {
-      record.profiles.push({ id: profileId, at: now, removedAt: 0 });
-      record.profiles.sort((a, b) => a.id.localeCompare(b.id));
-    }
-    record.modifiedAt = now;
-    return { ok: true };
+  function removeProfileFromRecord(store, recordId, profileId, now) {
+    return profileOps.removeProfileFromRecord(store, recordId, profileId, now);
   }
 
-  function removeProfileFromRecord(store, recordId, profileId, now = Date.now()) {
-    const record = findRecord(store, recordId);
-    if (!record) return { ok: false, reason: 'missing' };
-    const membership = (record.profiles || []).find((m) => m.id === profileId && !m.removedAt);
-    if (!membership) return { ok: false, reason: 'missing' };
-    membership.removedAt = now;
-    record.modifiedAt = now;
-    return { ok: true };
+  function addFolder(store, name, now) {
+    return folderOps.addFolder(store, name, now);
   }
 
-  function duplicateName(store, name, exceptId) {
-    const clean = String(name || '').trim().toLocaleLowerCase();
-    if (!clean || clean === 'unsorted') return true;
-    return (store.folders || []).some((f) => !f.deletedAt && f.id !== exceptId && f.name.toLocaleLowerCase() === clean);
+  function renameFolder(store, id, name, now) {
+    return folderOps.renameFolder(store, id, name, now);
   }
 
-  function addFolder(store, name, now = Date.now()) {
-    const clean = String(name || '').trim();
-    if (!clean || clean.length > MAX_TITLE || duplicateName(store, clean)) return { ok: false, reason: 'name' };
-    const folder = newFolder(clean, now);
-    store.folders.push(folder);
-    sortStore(store);
-    return { ok: true, folder };
-  }
-
-  function renameFolder(store, id, name, now = Date.now()) {
-    const folder = findFolder(store, id);
-    const clean = String(name || '').trim();
-    if (!folder) return { ok: false, reason: 'missing' };
-    if (!clean || clean.length > MAX_TITLE || duplicateName(store, clean, id)) return { ok: false, reason: 'name' };
-    folder.name = clean;
-    folder.nameAt = now;
-    sortStore(store);
-    return { ok: true };
-  }
-
-  function deleteFolder(store, id, now = Date.now()) {
-    const folder = findFolder(store, id);
-    if (!folder) return { ok: false, reason: 'missing' };
-    folder.deletedAt = now;
-    for (const record of store.records) {
-      if (record.folderId === id) {
-        record.folderId = null;
-        record.folderAt = now;
-        record.modifiedAt = now;
-      }
-    }
-    return { ok: true };
+  function deleteFolder(store, id, now) {
+    return folderOps.deleteFolder(store, id, now);
   }
 
   return {

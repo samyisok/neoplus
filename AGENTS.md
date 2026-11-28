@@ -520,6 +520,28 @@ Writing offers **AI Dictionary…** between **Dictionary…** and **Thesaurus…
 - **Read-only:** nothing here writes a chapter, notes page, footnote, sidecar, `book.json`, `library.json`, snapshot, or History entry. Logs carry a fixed reason only — never the word, context, endpoint, key, or prompt. Pocket and Simple NEO have none of it.
 - Tests: `scripts/dictionary-config.test.js`, `dictionary-prompt.test.js`, `dictionary-answer.test.js`, `ai-dictionary-main.test.js`, `ai-dictionary-menu.test.js`, `ai-dictionary-view.test.js`, `ai-dictionary-css.test.js`, `ai-dictionary-settings.test.js`, `npm run test:ai-dictionary`.
 
+### Module owners after adr-026
+
+The fork's large modules were split along their existing responsibilities, with
+no behavior change. A change belongs in the owner named here, not in the facade:
+
+| Area | Facade | Owners |
+|---|---|---|
+| Records store | `lib/records-store.js` | `lib/records-order.js` (`touch`, comparators), `lib/records-folders.js`, `lib/records-tag-mutations.js`, `lib/records-profile-mutations.js` |
+| Records pane | `records.js` | `records-state.js` (store, save queue, reads, profile choice), `records-actions.js` (commands), `records-view.js` (focus), `records-list.js` (groups), `records-row.js` (row, Details, strips), `records-draft.js` |
+| Grammar | `grammar.js` | `grammar-session.js` (session, requests, retries), `grammar-view.js` (loading, failure, board host) |
+| Word context | `word-context.js` | `word-context-hooks.js` (phrase channel, feature captures, ghost gate) |
+| AI Dictionary | `ai-dictionary-main.js` | `ai-dictionary-settings-main.js` (settings, key chain) |
+| Inventory | `inventory.js` | `inventory-book-text.js`, `inventory-reconcile.js`, `inventory-log.js`, `inventory-modal.js` |
+| Backup (main process) | `neo-ext/main.js` | `backup-policy.js`, `backup-book.js`, `backup-handlers.js`, `lib/book-meta.js` |
+| Settings dialog | `settings.js` | `settings-render.js` (control-type registry: path, text, checkbox, select, textarea, secret, profiles, zoom, button, note) |
+
+`index.html` loads each owner before its facade; `check-seams.js` asserts that
+order. `scripts/architecture-guard.test.js` keeps the public globals and the
+script list from drifting. The main process's backup modules are built in
+`init()`, so the exports `backupDir`, `backupBook`, `checkFolder`, and
+`resolvedFolder` keep working for the daily-backup seam and tests.
+
 ### How the planned features fit
 
 - **Per-chapter word count**: seam 3 plus `chapterWords(chId)`; render in the counter strip. Derived only, nothing stored, so nothing to sync.

@@ -63,6 +63,7 @@ function room({ phrase = 'Long Chen text', collapsed = false, language = 'fr', t
   };
   context.window = context;
   vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'neo-ext', 'word-context-hooks.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'neo-ext', 'word-context.js'), 'utf8'), context);
   return { calls, fire: (target = { closest: () => editor }) => handler({ target, clientX: 0, clientY: 0 }), context, range, node };
 }
