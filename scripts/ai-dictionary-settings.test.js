@@ -73,6 +73,43 @@ test('ai-dictionary-settings: a tab registers behind Show More Features', () => 
   assert.equal(load({ more: false }).group.show(), false);
 });
 
+test('ai-dictionary-settings: its prompt default does not collide with Grammar in one form', async () => {
+  const groups = [];
+  const context = {
+    console,
+    Promise,
+    NeoForkNative: {
+      getAiDictionarySettings: () => Promise.resolve({
+        stored: { endpoint: '', model: '', prompt: '', keyCleared: false },
+        settings: { endpoint: '', model: '', prompt: '' },
+        defaultPrompt: 'DICTIONARY PROMPT',
+        hasKey: false,
+        secureStorage: true
+      }),
+      getGrammarSettings: () => Promise.resolve({
+        stored: { endpoint: '', model: '', prompt: '', keyCleared: false },
+        settings: { endpoint: '', model: '', prompt: '' },
+        defaultPrompt: 'GRAMMAR PROMPT',
+        hasKey: false,
+        secureStorage: true
+      })
+    },
+    NeoExtApi: { moreFeatures: () => true },
+    NeoRephraseReasons: reasons,
+    NeoGrammarConfig: {},
+    NeoExt: { x: (text) => text },
+    NeoSettings: { registerGroup: (group) => groups.push(group) },
+    neo: {}
+  };
+  context.window = context;
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'neo-ext', 'ai-dictionary-settings.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'neo-ext', 'grammar-settings.js'), 'utf8'), context);
+  const merged = Object.assign({}, ...(await Promise.all(groups.map((group) => group.load()))));
+  assert.equal(merged.__dictionaryDefaultPrompt, 'DICTIONARY PROMPT');
+  assert.equal(merged.__grammarDefaultPrompt, 'GRAMMAR PROMPT', 'each tab restores its own default');
+});
+
 test('ai-dictionary-settings: load shows inherited values as placeholders', async () => {
   const h = load();
   const values = await h.group.load();
@@ -81,7 +118,7 @@ test('ai-dictionary-settings: load shows inherited values as placeholders', asyn
   assert.equal(values.__inheritedEndpoint, 'http://127.0.0.1:9090/v1');
   assert.equal(values.__inheritedModel, 'grammar-model');
   assert.equal(values.dictionaryPrompt, 'BUILT-IN DICTIONARY PROMPT');
-  assert.equal(values.__defaultPrompt, 'BUILT-IN DICTIONARY PROMPT');
+  assert.equal(values.__dictionaryDefaultPrompt, 'BUILT-IN DICTIONARY PROMPT');
   assert.equal(values.__hasKey, true);
   assert.equal(values.__hasOwnKey, true);
   assert.equal(values.__secretName, 'dictionary-key');

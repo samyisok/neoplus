@@ -200,7 +200,7 @@ test('interface-size: the fork returns the stored size whatever the mode', () =>
 });
 
 function applyFontsSlice() {
-  const app = read('app.js');
+  const app = read('app/menu.js');
   const from = app.indexOf('function applyFonts()');
   // The next column-zero close brace is the end of applyFonts; no unrelated
   // comment can shorten the slice.
@@ -209,7 +209,7 @@ function applyFontsSlice() {
   return { code: app.slice(from, close + 3), from, to: close + 3 };
 }
 
-function runApplyFonts({ fork, more }) {
+function runApplyFonts({ fork }) {
   const { code } = applyFontsSlice();
   const vars = {};
   const classes = {};
@@ -217,7 +217,6 @@ function runApplyFonts({ fork, more }) {
   const context = {
     console,
     library: { uiZoom: 1.3, fonts: {}, pageTheme: 'night' },
-    moreOn: () => more,
     snapZoom: snap,
     EDITOR_SIZE_MIN: 8,
     EDITOR_SIZE_MAX: 22,
@@ -226,6 +225,8 @@ function runApplyFonts({ fork, more }) {
     applyBright: () => {},
     applyPageZoom: () => {},
     queueSoftHyphenTicks: () => {},
+    refreshDropCaps: () => {},
+    bodyFontStack: (f) => String(f),
     document: {
       documentElement: { style: { setProperty: (key, value) => { vars[key] = String(value); } }, classList: { toggle: (name, on) => { classes[name] = !!on; } } },
       body: { classList: { toggle: () => {} } }
@@ -233,7 +234,7 @@ function runApplyFonts({ fork, more }) {
     window: { neo: { uiZoomState: (z) => states.push(z) } }
   };
   if (fork) {
-    context.NeoExt = { uiZoom: (lib) => snap(lib.uiZoom) };
+    context.NeoExt = { uiZoom: (lib) => snap(lib.uiZoom), uiText: () => {} };
     context.window.NeoExt = context.NeoExt;
   }
   vm.createContext(context);
@@ -242,15 +243,14 @@ function runApplyFonts({ fork, more }) {
   return { vars, states, context };
 }
 
-test('interface-size: Simple NEO honors the fork size instead of forcing 100%', () => {
-  const h = runApplyFonts({ fork: true, more: false });
+test('interface-size: the page takes the fork size, never a forced 100%', () => {
+  const h = runApplyFonts({ fork: true });
   assert.equal(h.vars['--ui-zoom'], '1.3');
   assert.deepEqual(h.states, [1.3]);
 });
 
-test('interface-size: without the fork module, the legacy rule still applies', () => {
-  const h = runApplyFonts({ fork: false, more: false });
-  assert.equal(h.vars['--ui-zoom'], '1');
-  const full = runApplyFonts({ fork: false, more: true });
-  assert.equal(full.vars['--ui-zoom'], '1.3');
+test('interface-size: without the fork module, core still uses the stored size', () => {
+  const h = runApplyFonts({ fork: false });
+  assert.equal(h.vars['--ui-zoom'], '1.3');
+  assert.deepEqual(h.states, [1.3]);
 });

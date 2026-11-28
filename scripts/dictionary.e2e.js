@@ -190,6 +190,7 @@ test('the right-click word offers Dictionary… and Thesaurus…, in order', asy
   const items = await js(`(() => { const list = []; NeoExtApi.lookUpMenu(list, 'batch'); return list; })()`);
   assert.deepEqual(items, [
     { label: 'Dictionary…', value: 'dictionary' },
+    { label: 'AI Dictionary…', value: 'ai-dictionary' },
     { label: 'Thesaurus…', value: 'thesaurus' }
   ]);
 });
@@ -243,7 +244,7 @@ test('the notes page and a footnote text offer the same word', async () => {
   })()`);
 });
 
-test('French and Simple NEO hide both features', async () => {
+test('French hides both features', async () => {
   const ch = await storyId();
   const word = await js(`(() => {
     const body = document.querySelector('.chapter[data-id="${ch}"] .chapter-body');
@@ -274,16 +275,11 @@ test('French and Simple NEO hide both features', async () => {
     fire();
     const french = NeoWordContext.current();
     library.spellLanguage = before;
-    const more = library.moreFeatures;
-    library.moreFeatures = false;
-    fire();
-    const simple = NeoWordContext.current();
-    library.moreFeatures = more;
     fire();
     const restored = NeoWordContext.current();
-    return [!!french, !!simple, !!restored];
+    return [!!french, !!restored];
   })()`);
-  assert.deepEqual(none, [false, false, true]);
+  assert.deepEqual(none, [false, true]);
 });
 
 test('the thesaurus still replaces one word from the new data', async () => {

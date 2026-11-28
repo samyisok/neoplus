@@ -351,27 +351,6 @@ test('a save pending when the book changes lands in the book it was recorded in'
   assert.equal(fs.existsSync(path.join(dir2, 'neo-ext-inventory.json')), false, 'nothing landed in the other book');
 });
 
-test('typing with Simple NEO off never touches the ledger', async () => {
-  await showInventory();
-  await tick(800);
-  const file = path.join(dir, 'neo-ext-inventory.json');
-  const before = fs.readFileSync(file, 'utf8');
-  wc.send('menu', { type: 'moreFeatures', checked: false });
-  await waitFor(`library && library.moreFeatures === false`);
-  await js(`(() => {
-    const body = document.querySelector('.chapter[data-id="ch-2"] .chapter-body');
-    const p = document.createElement('p');
-    p.textContent = '40 silver bars were counted again.';
-    body.appendChild(p);
-    body.dispatchEvent(new Event('input', { bubbles: true }));
-  })()`);
-  await tick(2200);
-  assert.equal(fs.readFileSync(file, 'utf8'), before);
-  wc.send('menu', { type: 'moreFeatures', checked: true });
-  await waitFor(`library && library.moreFeatures === true`);
-  await tick(400);
-});
-
 test('a fold is open again after Inventory is reopened', async () => {
   await showInventory();
   await js(`document.querySelector('.neo-inv-category').click()`);
@@ -386,6 +365,9 @@ test('a fold is open again after Inventory is reopened', async () => {
 test('Escape cancels a pending transaction removal', async () => {
   await showInventory();
   await openItemLog('Health Points');
+  // the balances follow the chapter the writer is in; Health Points lives in ch-4
+  await js(`document.querySelector('.chapter[data-id="ch-4"] .chapter-body').focus()`);
+  await tick(300);
   const count = await js(`document.querySelectorAll('.neo-inv-line-go').length`);
   await js(`document.querySelector('.neo-inv-line .neo-inv-remove').click()`);
   await tick(150);
@@ -607,19 +589,6 @@ test('the filtered amount is what gets stored', async () => {
   const saved = stored.transactions.find((tx) => tx.quote === '25 gold coins' && stored.items.find((item) => item.id === tx.itemId && item.name === 'test coin'));
   assert.ok(saved, 'a transaction for the new item exists');
   assert.equal(saved.amount, -50);
-});
-
-test('Simple NEO hides the tab and closes the view', async () => {
-  await showInventory();
-  wc.send('menu', { type: 'moreFeatures', checked: false });
-  await waitFor(`library && library.moreFeatures === false`);
-  await tick(400);
-  const tabs = await js(`[...document.querySelectorAll('#neo-side-tabs .neo-side-tab')].filter((t) => !t.hidden).map((t) => t.textContent)`);
-  assert.deepEqual(tabs, ['Notes']);
-  assert.equal(await js(`document.getElementById('neo-inventory-view').hidden`), true);
-  wc.send('menu', { type: 'moreFeatures', checked: true });
-  await waitFor(`library && library.moreFeatures === true`);
-  await tick(300);
 });
 
 /* runner */

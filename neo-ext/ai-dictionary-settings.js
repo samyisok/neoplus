@@ -33,7 +33,7 @@
       model: String(values.dictionaryModel || '').trim(),
       // An untouched default is stored as empty, so a later improvement to NEO's
       // prompt reaches this writer instead of being pinned by the save.
-      prompt: compareForm(prompt) === compareForm(values.__defaultPrompt) ? '' : prompt,
+      prompt: compareForm(prompt) === compareForm(values.__dictionaryDefaultPrompt) ? '' : prompt,
       // A key cleared earlier stays cleared through an unrelated save; only a
       // typed key on this visit brings back the Grammar/Rewrite fallback chain.
       keyCleared
@@ -71,7 +71,7 @@
           // The field shows the prompt in force, so the writer can edit it; the
           // default text is kept apart so an untouched field still follows NEO.
           dictionaryPrompt: stored.prompt || (res && res.defaultPrompt) || '',
-          __defaultPrompt: (res && res.defaultPrompt) || '',
+          __dictionaryDefaultPrompt: (res && res.defaultPrompt) || '',
           dictionaryKey: '',
           __hasKey: !!(res && res.hasKey),
           __hasOwnKey: !!(res && res.hasOwnKey),
@@ -92,7 +92,7 @@
         {
           key: 'dictionaryPrompt', type: 'textarea', label: 'Prompt', rows: 10,
           reset: 'Restore default prompt',
-          resetValue: (state) => state.__defaultPrompt || ''
+          resetValue: (state) => state.__dictionaryDefaultPrompt || ''
         },
         {
           type: 'button', label: 'Test connection', run: async (state) => {
