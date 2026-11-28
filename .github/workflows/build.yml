@@ -109,12 +109,24 @@ jobs:
       - run: npm install
       # electron-builder's own temp-keychain handling is flaky on current
       # macOS runners — set the keychain up explicitly and let codesign
-      # discover the identity from it
+      # discover the identity from it.
+      #
+      # This fork builds unsigned when no CSC_LINK secret is set, so no Apple
+      # Developer account is needed: Gatekeeper shows its warning on first open.
+      # With a certificate the step signs; notarization runs only when the
+      # APPLE_* secrets are present, otherwise electron-builder skips it.
       - name: Import signing certificate
+        id: cert
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
         run: |
+          if [ -z "$CSC_LINK" ]; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No CSC_LINK secret — building an unsigned macOS app."
+            exit 0
+          fi
+          echo "signed=true" >> "$GITHUB_OUTPUT"
           KEYCHAIN="$RUNNER_TEMP/neo-build.keychain-db"
           KEYCHAIN_PWD="$(uuidgen)"
           echo "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/neo-cert.p12"
@@ -130,6 +142,7 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ steps.cert.outputs.signed }}
         run: npx electron-builder --mac --publish never
       - uses: actions/upload-artifact@v4
         with:
