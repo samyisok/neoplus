@@ -15,7 +15,7 @@
   const logFactory = window.NeoInventoryLog;
   const modalFactory = window.NeoInventoryModal;
   const stateFactory = window.NeoInventoryState;
-  if (!model || !anchorRules || !api) return;
+  if (!model || !anchorRules || !api || !bookTextFactory || !reconcileFactory || !logFactory || !modalFactory || !stateFactory) return;
 
   const bridge = window.NeoForkNative || {};
   const x = (s, vars) => (window.NeoExt && typeof window.NeoExt.x === 'function' ? window.NeoExt.x(s, vars) : s);

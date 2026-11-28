@@ -23,7 +23,7 @@ const TIMEOUT = 90 * 1000;
 const MAX_KEY = settingsRules.MAX_KEY;
 
 let deps = null;
-let settingsApi = null;
+let settingsApi = settingsRules.create({});
 const sessions = new Map();
 
 function fail(reason) {

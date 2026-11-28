@@ -50,13 +50,12 @@ function init(injected) {
 
   const policy = policyFactory.create({ deps, dirs, settings, log });
   const readBookTitle = bookMeta.create({
-    bookDir: deps.bookDir,
-    cloudOnlyAmong: deps.cloudOnlyAmong,
-    requestDownload: deps.requestDownload
+    bookDir: (id) => deps.bookDir(id),
+    cloudOnlyAmong: (files) => deps.cloudOnlyAmong(files),
+    requestDownload: (files) => deps.requestDownload(files)
   });
   const book = bookFactory.create({ deps, dirs, names, copyBookDir, policy, readBookTitle, log });
   backupApi = { policy, book };
-  handlers.register({ ipcMain, deps, dirs, settings, shell, BrowserWindow, dialog, policy, book, t });
 
   // the renderer stores the word in this same turn; the menu is built below
   try { contextWord.init({ ipcMain, logError: deps.logError }); } catch (err) { log('word context init: ' + (err && err.message)); }
@@ -150,7 +149,7 @@ function init(injected) {
     thesaurus.init({ ipcMain, logError: deps.logError });
     menuRegistry.register({ id: 'thesaurus', order: 20, menuItem: thesaurus.menuItem });
   } catch (err) { log('thesaurus init: ' + (err && err.message)); }
-
+  handlers.register({ ipcMain, deps, dirs, settings, shell, BrowserWindow, dialog, policy, book, t });
 }
 
 // Seam 5: the native context menu is built in the main process, so the fork's
@@ -238,9 +237,9 @@ function backupBook(bookId) {
     : Promise.resolve({ ok: false, error: 'Backup is not available yet' });
 }
 
-function checkFolder(folder, bookId) {
+function checkFolder(folder, bookId, options) {
   return backupApi && backupApi.policy
-    ? backupApi.policy.checkFolder(folder, bookId)
+    ? backupApi.policy.checkFolder(folder, bookId, options)
     : Promise.resolve({ ok: false, reason: 'Backup is not available yet' });
 }
 

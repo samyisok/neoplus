@@ -182,7 +182,6 @@
     } catch { return ''; }
   }
 
-  // A book is open on the page. The pane asks before it shows a tag control.
   // The renderer's translator lives in app.js; boot asks here instead of
   // reaching for the global by name.
   function translate(s, vars) {
@@ -190,6 +189,7 @@
     return s;
   }
 
+  // A book is open on the page. The pane asks before it shows a tag control.
   function hasBook() {
     try { return typeof book !== 'undefined' && !!book; } catch { return false; }
   }

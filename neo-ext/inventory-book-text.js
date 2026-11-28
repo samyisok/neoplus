@@ -76,7 +76,7 @@
     return { chapters, cards: scope ? [] : api.cardTexts(), unknown };
   }
 
-    return { paragraphNodes, sectionMap, chapterIdOf, paragraphsFor, sectionsFor, bookTexts };
+    return { sectionMap, chapterIdOf, bookTexts };
   }
 
   return { create };

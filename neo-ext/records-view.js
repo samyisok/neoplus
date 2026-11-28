@@ -52,7 +52,7 @@
       }, 0);
     }
 
-    return { recordRowById, focusDescription, focusDetails, focusProfile, focusProfileInput };
+    return { recordRowById, focusDescription, focusDetails, focusProfile, focusProfileInput, escapeId };
   }
 
   return { create };

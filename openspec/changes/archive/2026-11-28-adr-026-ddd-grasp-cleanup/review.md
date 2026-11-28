@@ -155,3 +155,26 @@ No anemic entities, domain logic in services, cross-aggregate object references,
 No missing polymorphism remains: the Settings dialog renders through a type registry instead of the old `if` chain. No class performs work on data owned by another; domain rules stay with the store, ledger, tags, and profiles.
 
 **Fixes verified:** `npm test` 1005 pass / 0 fail; records 36/36; inventory 30/30; `check-seams` passes; oxlint clean on every changed fork file.
+
+## ts-cop review — 2026-11-28 (post-archive fixes)
+
+**Scope:** commit `0d04e0f` · **Verdict before fixes:** APPROVE with advisories
+
+### Advisories fixed
+
+- [x] `neo-ext/inventory.js:17` — the dependency guard was not extended to the four inventory modules, so a missing script would throw at evaluation instead of returning. The guard now names every factory.
+- [x] `neo-ext/records-list.js:8` — row/draft factories were read unguarded. The list now returns early when any owner is missing, matching the facade convention.
+- [x] `neo-ext/backup-ipc.js:13` — the moved `get-backup-settings` lost the guarded `libraryDir()` read. It calls `policy.libraryDir()`, so a throwing accessor still answers the default folder instead of rejecting the IPC.
+- [x] `neo-ext/ai-dictionary-main.js:26` — `settingsApi` is created with empty dependencies at module load, so the settings exports still answer `{ ok: false }` before `init()` instead of throwing.
+- [x] `neo-ext/grammar-view.js:66` — the Style button's staleness check read the window captured at paint time. It now reads `getWin()` live.
+
+### Nits fixed
+
+- `neo-ext/api.js:185` — the “book is open” comment moved back above `hasBook()`.
+- `neo-ext/lib/records-order.js:13` — the `touch` comment no longer claims every edit goes through it.
+- `neo-ext/records-actions.js:38` — row lookup uses `records-view.js`'s `escapeId`, so one module owns `data-id` escaping.
+- Dead exports removed from `records-state.js`, `grammar-view.js`, and `inventory-book-text.js`.
+- `neo-ext/main.js` — `checkFolder` forwards its options; the IPC handlers register last again, as before the split; the metadata reader reads `deps` live.
+- `neo-ext/grammar.js` — the view's session thunks no-op until the session exists instead of throwing.
+
+**Verdict after fixes:** APPROVE. Unit 1005/1005; records 36, inventory 30, AI Dictionary 8 pass; grammar stays at its 31/2 baseline; `check-seams` and oxlint on touched files pass.

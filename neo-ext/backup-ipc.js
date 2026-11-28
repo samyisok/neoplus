@@ -10,7 +10,7 @@ const path = require('path');
 
 function register({ ipcMain, deps, dirs, settings, shell, BrowserWindow, dialog, policy, book, t }) {
   ipcMain.handle('neo-ext:get-backup-settings', async () => {
-    const lib = deps.libraryDir ? deps.libraryDir() : '';
+    const lib = policy.libraryDir();
     const defaultFolder = lib ? dirs.defaultBackupDir(lib) : '';
     let folder = defaultFolder;
     try { folder = policy.resolvedFolder(); } catch { /* default stands */ }

@@ -50,7 +50,6 @@
   }
 
   function renderBoardView(current) {
-    const win = getWin();
     if (current.onResize) { try { window.removeEventListener('resize', current.onResize); } catch { /* gone */ } }
     if (current.onScroll) { try { current.view.body.removeEventListener('scroll', current.onScroll); } catch { /* gone */ } }
     if (current.observer) { try { current.observer.disconnect(); } catch { /* gone */ } current.observer = null; }
@@ -63,7 +62,7 @@
     current.content.append(view.element);
     view.style.addEventListener('click', () => {
       suggestStyle(current).catch(() => {
-        if (current.closed || win !== current) return;
+        if (current.closed || getWin() !== current) return;
         current.styleBusy = false;
         current.styleNotice = x('The style pass could not be read.');
         try { renderBoardView(current); } catch { /* gone */ }
@@ -89,7 +88,7 @@
     try { (view.replace.disabled ? view.close : view.replace).focus({ preventScroll: true }); } catch { /* focus */ }
   }
 
-    return { setLoading, setFailure, fitBoard, renderBoardView };
+    return { setLoading, setFailure, renderBoardView };
   }
 
   return { create };
